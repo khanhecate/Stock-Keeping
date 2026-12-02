@@ -1,0 +1,17 @@
+flowchart TD
+    A([Admin login]) --> B{Punya izin List Akses Divisi?}
+    B -- Tidak --> C[Menu tidak tampil, API ditolak 403]
+    B -- Ya --> D[Menu Akses & Pengguna: List Akses Divisi]
+    D --> E{Divisi sudah ada?}
+    E -- Belum --> F[Tambah Akses Baru: isi nama divisi dan level]
+    E -- Sudah --> G[Pilih divisi, buka Detail Hak Akses]
+    F --> H[Centang modul yang boleh dipakai divisi<br/>Master Data, Transaksi, Laporan, User]
+    G --> H
+    H --> I{Divisi dan level terisi?}
+    I -- Tidak --> J[Pesan: Divisi dan Level wajib diisi] --> H
+    I -- Ya --> K[Simpan: daftar kunci modul masuk ke tabel access_roles]
+    K --> L[Menu List User: tambah atau ubah user, pilih divisi]
+    L --> M{Username unik, password minimal 6 karakter?}
+    M -- Tidak --> N[Pesan kesalahan] --> L
+    M -- Ya --> O[User tersimpan, terhubung ke divisi lewat access_id]
+    O --> P([Saat user login, izin divisinya dibaca ulang dan berlaku pada menu dan API])

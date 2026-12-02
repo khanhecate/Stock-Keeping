@@ -86,7 +86,8 @@ Setiap alur tersedia sebagai gambar di `diagram/`.
 
 | Alur | Gambar |
 |---|---|
-| Login dan hak akses | `diagram/alur-login-policy.png` |
+| Login dan hak akses (sisi pengguna) | `diagram/alur-login-policy.png` |
+| Mengatur policy akses dan user (sisi admin) | `diagram/alur-atur-policy-admin.png` |
 | Pengelolaan barang dan **barang masuk** | `diagram/alur-barang-masuk.png` |
 | Peminjaman dan pengembalian | `diagram/alur-peminjaman.png` |
 | **Barang keluar** | `diagram/alur-barang-keluar.png` |
@@ -129,7 +130,7 @@ Setiap alur tersedia sebagai gambar di `diagram/`.
 | Booking | Waktu selesai harus setelah waktu mulai | Waktu selesai harus lebih besar dari waktu mulai! |
 | Booking | Tidak boleh bentrok jadwal di ruangan yang sama | Jadwal bentrok! Ruangan sudah dibooking oleh PIC lain pada rentang jam tersebut. |
 | Stock opname | Jumlah fisik bilangan bulat ≥ 0 | Jumlah fisik harus berupa bilangan bulat >= 0! |
-| User | Username, password, nama wajib. Username unik | Username sudah digunakan, silakan pilih username lain! |
+| User | Username, password, nama wajib. Password minimal 6 karakter. Username unik | Password minimal 6 karakter! / Username sudah digunakan, silakan pilih username lain! |
 | User | Admin utama (ID 1) tidak boleh dinonaktifkan | User Administrator utama tidak boleh dinonaktifkan/dihapus! |
 
 ### 5.2 Validasi di sisi form (browser)

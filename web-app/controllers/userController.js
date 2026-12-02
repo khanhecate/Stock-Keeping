@@ -2,6 +2,8 @@ const { getPool, isDbConnected } = require('../config/database');
 const { _mockAccessRoles } = require('./accessController');
 const { hashPassword } = require('../middleware/auth');
 
+const MIN_PASSWORD = 6;
+
 let mockUsersList = [
     {
         user_id: 1,
@@ -74,6 +76,9 @@ async function createUser(req, res) {
     if (!username || !password || !name) {
         return res.status(400).json({ success: false, message: 'Username, password, dan nama lengkap wajib diisi!' });
     }
+    if (String(password).length < MIN_PASSWORD) {
+        return res.status(400).json({ success: false, message: `Password minimal ${MIN_PASSWORD} karakter!` });
+    }
 
     try {
         const accessId = access_id ? parseInt(access_id, 10) : 1;
@@ -133,6 +138,9 @@ async function updateUser(req, res) {
 
     if (!name) {
         return res.status(400).json({ success: false, message: 'Nama lengkap wajib diisi!' });
+    }
+    if (password && password.trim() !== '' && String(password).length < MIN_PASSWORD) {
+        return res.status(400).json({ success: false, message: `Password minimal ${MIN_PASSWORD} karakter!` });
     }
 
     try {
