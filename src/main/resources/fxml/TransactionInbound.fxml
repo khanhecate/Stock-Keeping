@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import com.inventory.util.IconView?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox prefHeight="700.0" prefWidth="1000.0" spacing="20.0" style="-fx-background-color: #ecf0f1;" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.inventory.controller.TransactionInboundController">
+    <padding><Insets bottom="20.0" left="20.0" right="20.0" top="20.0" /></padding>
+
+    <Label style="-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #2c3e50;" text="Data Barang Masuk (Penerimaan dari Supplier)" />
+
+    <VBox spacing="20.0" style="-fx-background-color: white; -fx-padding: 25; -fx-border-color: #e0e0e0; -fx-border-radius: 5; -fx-background-radius: 5;">
+        <Label style="-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #5d87ff;" text="Form Data Masuk" />
+
+        <GridPane hgap="30.0" vgap="15.0">
+            <columnConstraints>
+                <ColumnConstraints percentWidth="50.0" />
+                <ColumnConstraints percentWidth="50.0" />
+            </columnConstraints>
+            <children>
+                <VBox spacing="8.0" GridPane.columnIndex="0" GridPane.rowIndex="0">
+                    <Label text="Barang Terpilih *" style="-fx-text-fill: #7f8c8d;" />
+                    <TextField fx:id="txtSelectedAsset" prefHeight="35.0" promptText="Pilih barang dari tabel di bawah" disable="true" style="-fx-font-weight: bold; -fx-text-fill: #2c3e50;" />
+                </VBox>
+                <VBox spacing="8.0" GridPane.columnIndex="1" GridPane.rowIndex="0">
+                    <Label text="Supplier / Vendor" style="-fx-text-fill: #7f8c8d;" />
+                    <ComboBox fx:id="cbSupplier" prefHeight="35.0" prefWidth="Infinity" promptText="Tanpa supplier" />
+                </VBox>
+
+                <VBox spacing="8.0" GridPane.columnIndex="0" GridPane.rowIndex="1">
+                    <Label text="Jumlah Masuk (Qty) *" style="-fx-text-fill: #7f8c8d;" />
+                    <TextField fx:id="txtQty" prefHeight="35.0" promptText="Masukkan jumlah barang yang diterima" />
+                </VBox>
+                <VBox spacing="8.0" GridPane.columnIndex="1" GridPane.rowIndex="1">
+                    <Label text="Tanggal Penerimaan *" style="-fx-text-fill: #7f8c8d;" />
+                    <DatePicker fx:id="dpInboundDate" prefHeight="35.0" prefWidth="Infinity" />
+                </VBox>
+
+                <VBox spacing="8.0" GridPane.columnIndex="0" GridPane.rowIndex="2">
+                    <Label text="No. Dokumen (Surat Jalan / Faktur)" style="-fx-text-fill: #7f8c8d;" />
+                    <TextField fx:id="txtDoc" prefHeight="35.0" promptText="Contoh: SJ-2026-0142" />
+                </VBox>
+                <VBox spacing="8.0" GridPane.columnIndex="1" GridPane.rowIndex="2">
+                    <Label text="Keterangan" style="-fx-text-fill: #7f8c8d;" />
+                    <TextField fx:id="txtNotes" prefHeight="35.0" promptText="Contoh: Restock bulanan" />
+                </VBox>
+            </children>
+        </GridPane>
+
+        <HBox alignment="CENTER_RIGHT" spacing="15.0">
+            <Button onAction="#handleClear" prefHeight="35.0" prefWidth="110.0" style="-fx-background-color: #8c98a4; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Batal" />
+            <Button fx:id="btnSave" disable="true" onAction="#handleSave" prefHeight="35.0" prefWidth="170.0" style="-fx-background-color: #5d87ff; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Simpan Penerimaan" graphicTextGap="8.0">
+                <graphic><IconView name="save" size="16" color="#ffffff" /></graphic>
+            </Button>
+        </HBox>
+    </VBox>
+
+    <TabPane VBox.vgrow="ALWAYS" tabClosingPolicy="UNAVAILABLE" style="-fx-background-color: white; -fx-border-color: #e0e0e0; -fx-border-radius: 5;">
+        <tabs>
+            <Tab text="Pilih Barang">
+                <VBox spacing="10.0" style="-fx-padding: 15;">
+                    <HBox alignment="CENTER_LEFT" spacing="10.0">
+                        <Label style="-fx-font-weight: bold; -fx-text-fill: #7f8c8d;" text="Pilih Barang dari Master:" />
+                        <Region HBox.hgrow="ALWAYS" />
+                        <TextField fx:id="txtSearch" prefHeight="30.0" prefWidth="300.0" promptText="Cari nama atau barcode..." style="-fx-background-radius: 15;" />
+                    </HBox>
+                    <TableView fx:id="tableAsset" VBox.vgrow="ALWAYS">
+                        <columns>
+                            <TableColumn fx:id="colBarcode" prefWidth="120.0" text="Barcode" />
+                            <TableColumn fx:id="colName" prefWidth="250.0" text="Nama Barang" />
+                            <TableColumn fx:id="colCategory" prefWidth="150.0" text="Kategori" />
+                            <TableColumn fx:id="colQty" prefWidth="80.0" text="Stok" />
+                            <TableColumn fx:id="colStatus" prefWidth="120.0" text="Status" />
+                        </columns>
+                    </TableView>
+                    <Label style="-fx-font-size: 12px; -fx-text-fill: #e74c3c; -fx-font-weight: bold;" text="*Klik baris tabel untuk memilih barang yang diterima. Barang baru didaftarkan dulu di Data Barang." />
+                </VBox>
+            </Tab>
+            <Tab text="Riwayat Penerimaan">
+                <VBox spacing="10.0" style="-fx-padding: 15;">
+                    <TableView fx:id="tableHistory" VBox.vgrow="ALWAYS">
+                        <columns>
+                            <TableColumn fx:id="hBarcode" prefWidth="110.0" text="Barcode" />
+                            <TableColumn fx:id="hName" prefWidth="210.0" text="Nama Barang" />
+                            <TableColumn fx:id="hQty" prefWidth="70.0" text="Jumlah" />
+                            <TableColumn fx:id="hSupplier" prefWidth="170.0" text="Supplier" />
+                            <TableColumn fx:id="hDate" prefWidth="100.0" text="Tanggal" />
+                            <TableColumn fx:id="hDoc" prefWidth="130.0" text="No. Dokumen" />
+                            <TableColumn fx:id="hBy" prefWidth="130.0" text="Diterima Oleh" />
+                        </columns>
+                    </TableView>
+                </VBox>
+            </Tab>
+        </tabs>
+    </TabPane>
+</VBox>

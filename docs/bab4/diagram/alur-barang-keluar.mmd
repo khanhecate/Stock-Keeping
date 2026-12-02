@@ -1,0 +1,10 @@
+flowchart TD
+    A([Barang habis pakai dipakai atau rusak]) --> B[Menu Barang Keluar: Catat Barang Keluar]
+    B --> C[Pilih barang, lokasi tujuan, jumlah, tanggal, alasan]
+    C --> D{Jumlah >= 1?}
+    D -- Tidak --> E[Pesan kesalahan] --> C
+    D -- Ya --> F{Stok mencukupi?}
+    F -- Tidak --> G[Pesan: Stok tidak mencukupi, tampil sisa stok] --> C
+    F -- Ya --> H[Simpan ke tabel outbounds]
+    H --> I[Stok berkurang; jika 0 status menjadi Habis]
+    I --> J([Tercatat di Log Sirkulasi sebagai Barang Keluar])

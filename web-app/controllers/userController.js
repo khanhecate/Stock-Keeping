@@ -1,5 +1,6 @@
 const { getPool, isDbConnected } = require('../config/database');
 const { _mockAccessRoles } = require('./accessController');
+const { hashPassword } = require('../middleware/auth');
 
 let mockUsersList = [
     {
@@ -100,7 +101,7 @@ async function createUser(req, res) {
                 INSERT INTO users (username, password, name, access_id, divisi, level, role, is_active, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
             `;
-            const [result] = await pool.query(sql, [username, password, name, accessId, divisi, level, level, active]);
+            const [result] = await pool.query(sql, [username, await hashPassword(password), name, accessId, divisi, level, level, active]);
             return res.json({ success: true, message: 'User berhasil didaftarkan!', id: result.insertId });
         } else {
             if (mockUsersList.some(u => u.username === username)) {
@@ -110,7 +111,7 @@ async function createUser(req, res) {
             const newUser = {
                 user_id: Date.now(),
                 username,
-                password,
+                password: await hashPassword(password),
                 name,
                 access_id: accessId,
                 divisi: roleObj ? roleObj.divisi : 'General',
@@ -154,7 +155,7 @@ async function updateUser(req, res) {
             if (password && password.trim() !== '') {
                 await pool.query(
                     'UPDATE users SET name = ?, access_id = ?, divisi = ?, level = ?, role = ?, is_active = ?, password = ? WHERE user_id = ?',
-                    [name, accessId, divisi, level, level, active, password, id]
+                    [name, accessId, divisi, level, level, active, await hashPassword(password), id]
                 );
             } else {
                 await pool.query(
@@ -174,7 +175,7 @@ async function updateUser(req, res) {
                     u.level = roleObj.level;
                 }
                 u.is_active = active;
-                if (password && password.trim() !== '') u.password = password;
+                if (password && password.trim() !== '') u.password = await hashPassword(password);
             }
             return res.json({ success: true, message: 'Data user berhasil diperbarui (Demo)!' });
         }

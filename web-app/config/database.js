@@ -26,6 +26,31 @@ function getPool() {
 }
 
 /**
+ * Database lama (dibuat sebelum modul Barang Masuk ada) belum punya tabel inbounds.
+ * Dibuat otomatis agar aplikasi tetap jalan; izin sub_inbound diberikan lewat migrations/003_add_inbounds.sql.
+ */
+async function ensureInboundsTable(p) {
+    try {
+        await p.query(`
+            CREATE TABLE IF NOT EXISTS inbounds (
+                inbound_id INT AUTO_INCREMENT PRIMARY KEY,
+                asset_id INT NOT NULL,
+                supplier_id INT DEFAULT NULL,
+                quantity INT NOT NULL,
+                inbound_date DATE NOT NULL,
+                doc_number VARCHAR(100) DEFAULT NULL,
+                notes TEXT,
+                received_by VARCHAR(100) DEFAULT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE RESTRICT,
+                FOREIGN KEY (supplier_id) REFERENCES suppliers(supplier_id) ON DELETE SET NULL
+            ) ENGINE=InnoDB`);
+    } catch (e) {
+        console.warn('[Database Warning] Gagal memastikan tabel inbounds:', e.message);
+    }
+}
+
+/**
  * Test database connection and auto-initialize tables if needed
  */
 async function initDatabase() {
@@ -69,6 +94,7 @@ async function initDatabase() {
                 console.log('[Database] Migrasi schema dan seed data berhasil dijalankan!');
             }
         }
+        await ensureInboundsTable(p);
         return true;
     } catch (err) {
         isConnected = false;

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<?import com.inventory.util.IconView?>
 
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
@@ -19,8 +20,12 @@
             <ComboBox fx:id="cbStatusFilter" prefWidth="150.0" promptText="Semua Status" />
             <Button onAction="#handleFilter" prefHeight="35.0" style="-fx-background-color: #5d87ff; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Terapkan Filter" />
             <Region HBox.hgrow="ALWAYS" />
-            <Button onAction="#handlePrintReport" prefHeight="35.0" style="-fx-background-color: #3498db; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="🖨 Cetak Laporan" />
-            <Button onAction="#handleExportExcel" prefHeight="35.0" style="-fx-background-color: #2ecc71; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="📥 Export Excel" />
+            <Button onAction="#handlePrintReport" prefHeight="35.0" style="-fx-background-color: #3498db; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Cetak Laporan" graphicTextGap="8.0">
+                <graphic><IconView name="printer" size="16" color="#ffffff" /></graphic>
+            </Button>
+            <Button onAction="#handleExportExcel" prefHeight="35.0" style="-fx-background-color: #2ecc71; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Export Excel" graphicTextGap="8.0">
+                <graphic><IconView name="file-spreadsheet" size="16" color="#ffffff" /></graphic>
+            </Button>
         </HBox>
         
         <TableView fx:id="tableBooking" VBox.vgrow="ALWAYS">

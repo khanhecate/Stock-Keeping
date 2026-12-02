@@ -1,5 +1,4 @@
 const express = require('express');
-const cors = require('cors');
 const path = require('path');
 const os = require('os');
 require('dotenv').config();
@@ -11,7 +10,8 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // Middlewares
-app.use(cors());
+// CORS sengaja tidak dipasang: frontend disajikan dari server yang sama (same-origin),
+// sehingga halaman dari situs lain tidak bisa memanggil API memakai sesi pengguna.
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

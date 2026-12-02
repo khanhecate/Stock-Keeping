@@ -1,7 +1,7 @@
 {
-  "name": "web-app",
+  "name": "stockkeeping-web",
   "version": "1.0.0",
-  "description": "",
+  "description": "StockKeeping Web - sistem inventaris dan booking ruang rapat kantor",
   "main": "index.js",
   "scripts": {
     "start": "node server.js",

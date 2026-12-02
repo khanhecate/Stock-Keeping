@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import com.inventory.util.IconView?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 <?import javafx.geometry.Insets?>
@@ -11,65 +12,113 @@
         <VBox fx:id="sidebar" prefWidth="250.0" style="-fx-background-color: #1e1b18;">
             <ScrollPane fitToWidth="true" style="-fx-background-color: transparent; -fx-background: #1e1b18;" hbarPolicy="NEVER" VBox.vgrow="ALWAYS">
                 <VBox>
-                    <HBox fx:id="brandArea" alignment="CENTER" prefHeight="60.0" style="-fx-background-color: #f1c40f;">
+                    <HBox fx:id="brandArea" alignment="CENTER" prefHeight="60.0" spacing="8.0" style="-fx-background-color: #f1c40f;">
+                        <IconView name="package" size="22" color="#2c3e50" />
                         <Label fx:id="brandText" style="-fx-text-fill: #2c3e50; -fx-font-size: 18px; -fx-font-weight: bold;" text="STOCKKEEPING" />
                     </HBox>
                     
                     <VBox fx:id="menuContainer" spacing="5.0" style="-fx-padding: 15 0 0 0;">
                         <!-- INVENTORY / UTAMA -->
                         <Label fx:id="lblInventory" style="-fx-text-fill: #e67e22; -fx-font-size: 11px; -fx-font-weight: bold; -fx-padding: 0 0 5 20;" text="INVENTORY / UTAMA" />
-                        <Button fx:id="btnCategory" maxWidth="Infinity" onAction="#showCategory" styleClass="sidebar-btn" text="📦  Data Kategori" />
-                        <Button fx:id="btnSupplier" maxWidth="Infinity" onAction="#showSupplier" styleClass="sidebar-btn" text="🚚  Data Supplier" />
-                        <Button fx:id="btnAsset" maxWidth="Infinity" onAction="#showAsset" styleClass="sidebar-btn" text="📦  Data Barang Masuk" />
-                        <Button fx:id="btnLoan" maxWidth="Infinity" onAction="#showLoan" styleClass="sidebar-btn" text="📤  Data Barang Keluar" />
-                        <Button fx:id="btnReportAsset" maxWidth="Infinity" onAction="#showReportAsset" styleClass="sidebar-btn" text="📊  Laporan Barang" />
-                        <Button fx:id="btnStockOpname" maxWidth="Infinity" onAction="#showStockOpname" styleClass="sidebar-btn" text="📋  Stock Opname" />
+                        <Button fx:id="btnCategory" maxWidth="Infinity" onAction="#showCategory" styleClass="sidebar-btn" text="Data Kategori">
+                            <graphic><IconView name="tag" color="#a9a9a9" /></graphic>
+                        </Button>
+                        <Button fx:id="btnSupplier" maxWidth="Infinity" onAction="#showSupplier" styleClass="sidebar-btn" text="Data Supplier">
+                            <graphic><IconView name="truck" color="#a9a9a9" /></graphic>
+                        </Button>
+                        <Button fx:id="btnAsset" maxWidth="Infinity" onAction="#showAsset" styleClass="sidebar-btn" text="Data Barang">
+                            <graphic><IconView name="package" color="#a9a9a9" /></graphic>
+                        </Button>
+                        <Button fx:id="btnInbound" maxWidth="Infinity" onAction="#showInbound" styleClass="sidebar-btn" text="Barang Masuk">
+                            <graphic><IconView name="package-plus" color="#a9a9a9" /></graphic>
+                        </Button>
+                        <Button fx:id="btnLoan" maxWidth="Infinity" onAction="#showLoan" styleClass="sidebar-btn" text="Barang Keluar">
+                            <graphic><IconView name="package-minus" color="#a9a9a9" /></graphic>
+                        </Button>
+                        <Button fx:id="btnReportAsset" maxWidth="Infinity" onAction="#showReportAsset" styleClass="sidebar-btn" text="Laporan Barang">
+                            <graphic><IconView name="chart-column" color="#a9a9a9" /></graphic>
+                        </Button>
+                        <Button fx:id="btnStockOpname" maxWidth="Infinity" onAction="#showStockOpname" styleClass="sidebar-btn" text="Stock Opname">
+                            <graphic><IconView name="clipboard-list" color="#a9a9a9" /></graphic>
+                        </Button>
                         
-                        <Separator style="-fx-padding: 10 20;" />
+                        <Separator fx:id="sep1" style="-fx-padding: 10 20;" />
                         
                         <!-- PEMINJAMAN DROPDOWN -->
-                        <Button fx:id="btnPeminjamanManage" maxWidth="Infinity" onAction="#togglePeminjamanMenu" styleClass="sidebar-btn" text="🤝  Peminjaman ▼" />
+                        <Button fx:id="btnPeminjamanManage" maxWidth="Infinity" onAction="#togglePeminjamanMenu" styleClass="sidebar-btn" text="Peminjaman ▼">
+                            <graphic><IconView name="arrow-left-right" color="#a9a9a9" /></graphic>
+                        </Button>
                         <VBox fx:id="peminjamanSubMenu" managed="false" visible="false" style="-fx-background-color: #110f0d; -fx-padding: 0 0 0 15;">
-                            <Button fx:id="btnReqBarang" maxWidth="Infinity" onAction="#showReqBarang" styleClass="sidebar-btn" text="📝  Request Barang" />
-                            <Button fx:id="btnListPeminjaman" maxWidth="Infinity" onAction="#showListPeminjaman" styleClass="sidebar-btn" text="📋  List Peminjaman" />
-                            <Button fx:id="btnReportLoan" maxWidth="Infinity" onAction="#showReportLoan" styleClass="sidebar-btn" text="📊  Laporan Peminjaman" />
+                            <Button fx:id="btnReqBarang" maxWidth="Infinity" onAction="#showReqBarang" styleClass="sidebar-btn" text="Request Barang">
+                                <graphic><IconView name="file-pen-line" color="#a9a9a9" /></graphic>
+                            </Button>
+                            <Button fx:id="btnListPeminjaman" maxWidth="Infinity" onAction="#showListPeminjaman" styleClass="sidebar-btn" text="List Peminjaman">
+                                <graphic><IconView name="list" color="#a9a9a9" /></graphic>
+                            </Button>
+                            <Button fx:id="btnReportLoan" maxWidth="Infinity" onAction="#showReportLoan" styleClass="sidebar-btn" text="Laporan Peminjaman">
+                                <graphic><IconView name="chart-column" color="#a9a9a9" /></graphic>
+                            </Button>
                         </VBox>
                         
-                        <Separator style="-fx-padding: 10 20;" />
+                        <Separator fx:id="sep2" style="-fx-padding: 10 20;" />
 
                         <!-- RUANGAN MEETING DROPDOWN -->
-                        <Button fx:id="btnMeetingManage" maxWidth="Infinity" onAction="#toggleMeetingMenu" styleClass="sidebar-btn" text="🏛️  Ruangan Meeting ▼" />
+                        <Button fx:id="btnMeetingManage" maxWidth="Infinity" onAction="#toggleMeetingMenu" styleClass="sidebar-btn" text="Ruangan Meeting ▼">
+                            <graphic><IconView name="building-2" color="#a9a9a9" /></graphic>
+                        </Button>
                         <VBox fx:id="meetingSubMenu" managed="false" visible="false" style="-fx-background-color: #110f0d; -fx-padding: 0 0 0 15;">
-                            <Button fx:id="btnMasterRoom" maxWidth="Infinity" onAction="#showMasterRoom" styleClass="sidebar-btn" text="🏢  Data Ruangan" />
-                            <Button fx:id="btnRequestRoom" maxWidth="Infinity" onAction="#showRequestRoom" styleClass="sidebar-btn" text="📝  Request Ruangan" />
-                            <Button fx:id="btnListRoomBooking" maxWidth="Infinity" onAction="#showListRoomBooking" styleClass="sidebar-btn" text="📋  List Peminjaman" />
-                            <Button fx:id="btnReportRoomBooking" maxWidth="Infinity" onAction="#showReportRoomBooking" styleClass="sidebar-btn" text="📊  Laporan Peminjaman" />
+                            <Button fx:id="btnMasterRoom" maxWidth="Infinity" onAction="#showMasterRoom" styleClass="sidebar-btn" text="Data Ruangan">
+                                <graphic><IconView name="building-2" color="#a9a9a9" /></graphic>
+                            </Button>
+                            <Button fx:id="btnRequestRoom" maxWidth="Infinity" onAction="#showRequestRoom" styleClass="sidebar-btn" text="Request Ruangan">
+                                <graphic><IconView name="file-pen-line" color="#a9a9a9" /></graphic>
+                            </Button>
+                            <Button fx:id="btnListRoomBooking" maxWidth="Infinity" onAction="#showListRoomBooking" styleClass="sidebar-btn" text="List Peminjaman">
+                                <graphic><IconView name="list" color="#a9a9a9" /></graphic>
+                            </Button>
+                            <Button fx:id="btnReportRoomBooking" maxWidth="Infinity" onAction="#showReportRoomBooking" styleClass="sidebar-btn" text="Laporan Peminjaman">
+                                <graphic><IconView name="chart-column" color="#a9a9a9" /></graphic>
+                            </Button>
                         </VBox>
 
-                        <Separator style="-fx-padding: 10 20;" />
+                        <Separator fx:id="sep3" style="-fx-padding: 10 20;" />
                         
                         <!-- MASTER -->
                         <Label fx:id="lblMaster" style="-fx-text-fill: #e67e22; -fx-font-size: 11px; -fx-font-weight: bold; -fx-padding: 0 0 5 20;" text="MASTER" />
-                        <Button fx:id="btnLocation" maxWidth="Infinity" onAction="#showLocation" styleClass="sidebar-btn" text="🏢  Data Lokasi" />
-                        <Button fx:id="btnStatus" maxWidth="Infinity" onAction="#showStatus" styleClass="sidebar-btn" text="🏷️  Data Status" />
-                        <Button fx:id="btnPermission" maxWidth="Infinity" onAction="#showPermission" styleClass="sidebar-btn" text="🔐  Permission" />
+                        <Button fx:id="btnLocation" maxWidth="Infinity" onAction="#showLocation" styleClass="sidebar-btn" text="Data Lokasi">
+                            <graphic><IconView name="map-pin" color="#a9a9a9" /></graphic>
+                        </Button>
+                        <Button fx:id="btnStatus" maxWidth="Infinity" onAction="#showStatus" styleClass="sidebar-btn" text="Data Status">
+                            <graphic><IconView name="tag" color="#a9a9a9" /></graphic>
+                        </Button>
+                        <Button fx:id="btnPermission" maxWidth="Infinity" onAction="#showPermission" styleClass="sidebar-btn" text="Permission">
+                            <graphic><IconView name="shield-check" color="#a9a9a9" /></graphic>
+                        </Button>
                         
                         <!-- MANAJEMEN USER DROPDOWN -->
-                        <Button fx:id="btnUserManage" maxWidth="Infinity" onAction="#toggleUserMenu" styleClass="sidebar-btn" text="👥  Manajemen User ▼" />
+                        <Button fx:id="btnUserManage" maxWidth="Infinity" onAction="#toggleUserMenu" styleClass="sidebar-btn" text="Manajemen User ▼">
+                            <graphic><IconView name="users" color="#a9a9a9" /></graphic>
+                        </Button>
                         <VBox fx:id="userSubMenu" managed="false" visible="false" style="-fx-background-color: #110f0d; -fx-padding: 0 0 0 15;">
-                            <Button fx:id="btnListUser" maxWidth="Infinity" onAction="#showListUser" styleClass="sidebar-btn" text="📝  List User" />
-                            <Button fx:id="btnRegisterUser" maxWidth="Infinity" onAction="#showRegisterUser" styleClass="sidebar-btn" text="➕  Register User" />
-                            <Button fx:id="btnLogUser" maxWidth="Infinity" onAction="#showLogUser" styleClass="sidebar-btn" text="🕒  Log User" />
+                            <Button fx:id="btnListUser" maxWidth="Infinity" onAction="#showListUser" styleClass="sidebar-btn" text="List User">
+                                <graphic><IconView name="list" color="#a9a9a9" /></graphic>
+                            </Button>
+                            <Button fx:id="btnRegisterUser" maxWidth="Infinity" onAction="#showRegisterUser" styleClass="sidebar-btn" text="Register User">
+                                <graphic><IconView name="user-plus" color="#a9a9a9" /></graphic>
+                            </Button>
                         </VBox>
                         
-                        <Button fx:id="btnChangePassword" maxWidth="Infinity" onAction="#showChangePassword" styleClass="sidebar-btn" text="🔑  Ubah Password" />
+                        <Button fx:id="btnChangePassword" maxWidth="Infinity" onAction="#showChangePassword" styleClass="sidebar-btn" text="Ubah Password">
+                            <graphic><IconView name="key-round" color="#a9a9a9" /></graphic>
+                        </Button>
                         
-                        <Separator style="-fx-padding: 10 20;" />
+                        <Separator fx:id="sep4" style="-fx-padding: 10 20;" />
                         
-                        <Button fx:id="btnLogout" maxWidth="Infinity" mnemonicParsing="false" onAction="#handleLogout" prefHeight="45.0" style="-fx-background-color: transparent; -fx-text-fill: #ef4444; -fx-alignment: BASELINE_LEFT; -fx-cursor: hand; -fx-padding: 0 0 15 20;" text="🚪  Logout">
+                        <Button fx:id="btnLogout" maxWidth="Infinity" mnemonicParsing="false" onAction="#handleLogout" prefHeight="45.0" style="-fx-background-color: transparent; -fx-text-fill: #ef4444; -fx-alignment: BASELINE_LEFT; -fx-cursor: hand; -fx-padding: 0 0 15 20;" text="Logout">
                            <font>
                               <Font name="System Bold" size="14.0" />
                            </font>
+                           <graphic><IconView name="log-out" color="#ef4444" /></graphic>
                         </Button>
                     </VBox>
                 </VBox>
@@ -81,8 +130,14 @@
         <BorderPane>
             <top>
                 <HBox alignment="CENTER_LEFT" prefHeight="60.0" style="-fx-background-color: white; -fx-border-color: #e0e0e0; -fx-border-width: 0 0 1 0; -fx-padding: 0 15;">
-                    <Button onAction="#toggleSidebar" style="-fx-background-color: transparent; -fx-font-size: 20px; -fx-cursor: hand;" text="☰" />
-                    <Label style="-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #2c3e50; -fx-padding: 0 0 0 15;" text="Dashboard" />
+                    <Button onAction="#toggleSidebar" style="-fx-background-color: transparent; -fx-cursor: hand;" accessibleText="Buka atau tutup menu">
+                        <graphic><IconView name="menu" size="22" color="#2c3e50" /></graphic>
+                    </Button>
+                    <Label fx:id="lblPageTitle" style="-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #2c3e50; -fx-padding: 0 0 0 15;" text="Dashboard" />
+                    <Region HBox.hgrow="ALWAYS" />
+                    <Label fx:id="lblUser" graphicTextGap="8.0" style="-fx-text-fill: #5d6d7e; -fx-font-size: 13px;" text="">
+                        <graphic><IconView name="user" size="18" color="#5d6d7e" /></graphic>
+                    </Label>
                 </HBox>
             </top>
             

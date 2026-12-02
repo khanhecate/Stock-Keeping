@@ -148,6 +148,21 @@ CREATE TABLE IF NOT EXISTS outbounds (
     FOREIGN KEY (location_id) REFERENCES locations(location_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
+-- 11b. Table: inbounds (Penerimaan Barang / Barang Masuk)
+CREATE TABLE IF NOT EXISTS inbounds (
+    inbound_id INT AUTO_INCREMENT PRIMARY KEY,
+    asset_id INT NOT NULL,
+    supplier_id INT DEFAULT NULL,
+    quantity INT NOT NULL,
+    inbound_date DATE NOT NULL,
+    doc_number VARCHAR(100) DEFAULT NULL,
+    notes TEXT,
+    received_by VARCHAR(100) DEFAULT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE RESTRICT,
+    FOREIGN KEY (supplier_id) REFERENCES suppliers(supplier_id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
 -- 12. Table: meeting_bookings (Pemesanan Ruangan)
 CREATE TABLE IF NOT EXISTS meeting_bookings (
     booking_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -280,8 +295,8 @@ ON DUPLICATE KEY UPDATE name=VALUES(name);
 
 -- Seed access_roles dan hubungkan user seed (sumber: migrations/002_unify_access_roles.sql)
 INSERT IGNORE INTO access_roles (access_id, divisi, level, permissions, is_deleted) VALUES
-(1, 'Information Technology', 'Administrator', '["menu_dashboard","menu_master","menu_transaksi","menu_laporan","menu_akses","sub_asset","sub_category","sub_room","sub_location","sub_status","sub_supplier","sub_loan","sub_outbound","sub_booking","sub_stock_opname","sub_report_history","sub_report_loan","sub_report_booking","sub_user_list","sub_access_list"]', 0),
-(2, 'HR & GA', 'Staff', '["menu_dashboard","menu_master","menu_transaksi","menu_laporan","sub_asset","sub_category","sub_room","sub_location","sub_status","sub_supplier","sub_loan","sub_outbound","sub_booking","sub_stock_opname","sub_report_history","sub_report_loan","sub_report_booking"]', 0),
+(1, 'Information Technology', 'Administrator', '["menu_dashboard","menu_master","menu_transaksi","menu_laporan","menu_akses","sub_asset","sub_category","sub_room","sub_location","sub_status","sub_supplier","sub_loan","sub_inbound","sub_outbound","sub_booking","sub_stock_opname","sub_report_history","sub_report_loan","sub_report_booking","sub_user_list","sub_access_list"]', 0),
+(2, 'HR & GA', 'Staff', '["menu_dashboard","menu_master","menu_transaksi","menu_laporan","sub_asset","sub_category","sub_room","sub_location","sub_status","sub_supplier","sub_loan","sub_inbound","sub_outbound","sub_booking","sub_stock_opname","sub_report_history","sub_report_loan","sub_report_booking"]', 0),
 (3, 'Operasional', 'Staff', '["menu_dashboard","menu_transaksi","sub_loan","sub_booking"]', 0),
 (4, 'Accounting, FI & MIS', 'Staff', '["menu_dashboard","menu_master","menu_laporan","sub_asset","sub_category","sub_report_history","sub_report_loan"]', 0),
 (5, 'Dewan Komisaris', 'Staff', '["menu_dashboard","menu_laporan","sub_report_history","sub_report_loan","sub_report_booking"]', 0),

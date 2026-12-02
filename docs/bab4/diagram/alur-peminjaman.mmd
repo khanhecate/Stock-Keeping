@@ -1,0 +1,13 @@
+flowchart TD
+    A([Karyawan meminjam aset]) --> B[Menu Peminjaman Aset: Catat Peminjaman]
+    B --> C[Isi peminjam, divisi, aset, jumlah, lokasi tujuan, tanggal pinjam dan estimasi kembali]
+    C --> D{Data wajib lengkap, jumlah >= 1,<br/>stok mencukupi?}
+    D -- Tidak --> E[Pesan kesalahan] --> C
+    D -- Ya --> F[Simpan ke tabel loans, status Dipinjam]
+    F --> G[Stok aset berkurang]
+    G --> H([Aset dipakai peminjam])
+    H --> I[Pengembalian: tombol Kembalikan]
+    I --> J{Sudah pernah dikembalikan?}
+    J -- Ya --> K[Pesan: sudah dikembalikan sebelumnya]
+    J -- Tidak --> L[Status Kembali, tanggal kembali dicatat]
+    L --> M([Stok aset dipulihkan])

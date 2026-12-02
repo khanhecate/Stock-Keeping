@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 
+const { requireAuth, requireAny } = require('../middleware/auth');
+
 const authController = require('../controllers/authController');
 const assetController = require('../controllers/assetController');
 const categoryController = require('../controllers/categoryController');
@@ -9,93 +11,110 @@ const locationController = require('../controllers/locationController');
 const statusController = require('../controllers/statusController');
 const supplierController = require('../controllers/supplierController');
 const loanController = require('../controllers/loanController');
+const inboundController = require('../controllers/inboundController');
 const outboundController = require('../controllers/outboundController');
 const bookingController = require('../controllers/bookingController');
 const stockOpnameController = require('../controllers/stockOpnameController');
 const reportController = require('../controllers/reportController');
 const statsController = require('../controllers/statsController');
-
-// 1. Auth & Status
-router.post('/auth/login', authController.login);
-router.get('/auth/profile', authController.getProfile);
-
-// 2. Dashboard Statistics
-router.get('/stats/dashboard', statsController.getDashboardStats);
-
-// 3. Assets
-router.get('/assets', assetController.getAllAssets);
-router.get('/assets/available-for-loan', assetController.getAvailableForLoan);
-router.get('/assets/next-code', assetController.getNextCode);
-router.post('/assets', assetController.createAsset);
-router.put('/assets/:id', assetController.updateAsset);
-router.delete('/assets/:id', assetController.deleteAsset);
-
-// 4. Categories
-router.get('/categories', categoryController.getAll);
-router.post('/categories', categoryController.create);
-router.put('/categories/:id', categoryController.update);
-router.delete('/categories/:id', categoryController.remove);
-
-// 5. Rooms
-router.get('/rooms', roomController.getAll);
-router.post('/rooms', roomController.create);
-router.put('/rooms/:id', roomController.update);
-router.delete('/rooms/:id', roomController.remove);
-
-// 6. Locations
-router.get('/locations', locationController.getAll);
-router.post('/locations', locationController.create);
-router.put('/locations/:id', locationController.update);
-router.delete('/locations/:id', locationController.remove);
-
-// 7. Statuses
-router.get('/statuses', statusController.getAll);
-router.post('/statuses', statusController.create);
-router.put('/statuses/:id', statusController.update);
-router.delete('/statuses/:id', statusController.remove);
-
-// 8. Suppliers
-router.get('/suppliers', supplierController.getAll);
-router.post('/suppliers', supplierController.create);
-router.put('/suppliers/:id', supplierController.update);
-router.delete('/suppliers/:id', supplierController.remove);
-
-// 9. Loans (Peminjaman & Pengembalian)
-router.get('/loans', loanController.getAll);
-router.post('/loans', loanController.create);
-router.put('/loans/:id/return', loanController.returnLoan);
-
-// 10. Outbounds (Barang Keluar)
-router.get('/outbounds', outboundController.getAll);
-router.post('/outbounds', outboundController.create);
-
-// 11. Meeting Bookings (Pemesanan Ruangan)
-router.get('/bookings', bookingController.getAll);
-router.get('/bookings/check', bookingController.checkAvailability);
-router.post('/bookings', bookingController.create);
-router.put('/bookings/:id/status', bookingController.updateStatus);
-
-// 12. Stock Opname
-router.get('/stock-opname', stockOpnameController.getStockList);
-router.post('/stock-opname/adjust', stockOpnameController.adjustStock);
-
-// 13. Reports & Export
-router.get('/reports/history', reportController.getAssetHistory);
-router.get('/reports/export', reportController.exportExcel);
-
-// 14. User Management
 const userController = require('../controllers/userController');
-router.get('/users', userController.getAllUsers);
-router.post('/users', userController.createUser);
-router.put('/users/:id', userController.updateUser);
-router.delete('/users/:id', userController.deleteUser);
-
-// 15. Access Roles & Permissions (Divisi & Level)
 const accessController = require('../controllers/accessController');
-router.get('/access', accessController.getAllAccess);
-router.get('/access/:id', accessController.getAccessById);
-router.post('/access', accessController.createAccess);
-router.put('/access/:id', accessController.updateAccess);
-router.delete('/access/:id', accessController.deleteAccess);
+
+/* ==========================================================================
+   Rute publik (tanpa login)
+   ========================================================================== */
+router.post('/auth/login', authController.login);
+router.post('/auth/logout', authController.logout);
+router.get('/auth/profile', authController.getProfile); // status server/DB
+
+/* ==========================================================================
+   Semua rute di bawah ini wajib login. Izin (policy) dicek per endpoint
+   berdasarkan kunci modul di tabel access_roles.
+   ========================================================================== */
+router.use(requireAuth);
+
+router.get('/auth/me', authController.me);
+
+// Data referensi (dropdown) boleh dibaca semua user yang login; ubah data butuh izin modul
+const ref = (key) => ({ write: requireAny(key) });
+
+// 1. Dashboard
+router.get('/stats/dashboard', requireAny('menu_dashboard'), statsController.getDashboardStats);
+
+// 2. Assets (dibaca juga oleh modul transaksi dan laporan untuk pilihan barang)
+router.get('/assets',
+    requireAny('sub_asset', 'sub_loan', 'sub_inbound', 'sub_outbound', 'sub_stock_opname', 'sub_report_history', 'sub_report_loan'),
+    assetController.getAllAssets);
+router.get('/assets/available-for-loan', requireAny('sub_loan'), assetController.getAvailableForLoan);
+router.get('/assets/next-code', requireAny('sub_asset'), assetController.getNextCode);
+router.post('/assets', requireAny('sub_asset'), assetController.createAsset);
+router.put('/assets/:id', requireAny('sub_asset'), assetController.updateAsset);
+router.delete('/assets/:id', requireAny('sub_asset'), assetController.deleteAsset);
+
+// 3-7. Master data
+[
+    ['/categories', categoryController, 'sub_category'],
+    ['/rooms', roomController, 'sub_room'],
+    ['/locations', locationController, 'sub_location'],
+    ['/statuses', statusController, 'sub_status'],
+    ['/suppliers', supplierController, 'sub_supplier']
+].forEach(([path, controller, key]) => {
+    const { write } = ref(key);
+    router.get(path, controller.getAll);
+    router.post(path, write, controller.create);
+    router.put(`${path}/:id`, write, controller.update);
+    router.delete(`${path}/:id`, write, controller.remove);
+});
+
+// 8. Loans (Peminjaman & Pengembalian)
+router.get('/loans', requireAny('sub_loan', 'sub_report_loan'), loanController.getAll);
+router.post('/loans', requireAny('sub_loan'), loanController.create);
+router.put('/loans/:id/return', requireAny('sub_loan'), loanController.returnLoan);
+
+// 8b. Inbounds (Barang Masuk / Penerimaan)
+router.get('/inbounds', requireAny('sub_inbound'), inboundController.getAll);
+router.post('/inbounds', requireAny('sub_inbound'), inboundController.create);
+
+// 9. Outbounds (Barang Keluar)
+router.get('/outbounds', requireAny('sub_outbound'), outboundController.getAll);
+router.post('/outbounds', requireAny('sub_outbound'), outboundController.create);
+
+// 10. Meeting Bookings (Pemesanan Ruangan)
+router.get('/bookings', requireAny('sub_booking', 'sub_report_booking'), bookingController.getAll);
+router.get('/bookings/check', requireAny('sub_booking'), bookingController.checkAvailability);
+router.post('/bookings', requireAny('sub_booking'), bookingController.create);
+router.put('/bookings/:id/status', requireAny('sub_booking'), bookingController.updateStatus);
+
+// 11. Stock Opname
+router.get('/stock-opname', requireAny('sub_stock_opname'), stockOpnameController.getStockList);
+router.post('/stock-opname/adjust', requireAny('sub_stock_opname'), stockOpnameController.adjustStock);
+
+// 12. Reports & Export (izin mengikuti jenis laporan)
+const exportPermissions = {
+    asset: ['sub_report_history'],
+    loan: ['sub_report_loan'],
+    booking: ['sub_report_booking'],
+    stock: ['sub_stock_opname', 'sub_report_history']
+};
+function guardExport(req, res, next) {
+    const keys = exportPermissions[req.query.type] || exportPermissions.asset;
+    return requireAny(...keys)(req, res, next);
+}
+router.get('/reports/history', requireAny('sub_report_history'), reportController.getAssetHistory);
+router.get('/reports/export', guardExport, reportController.exportExcel);
+
+// 13. User Management
+router.get('/users', requireAny('sub_user_list'), userController.getAllUsers);
+router.post('/users', requireAny('sub_user_list'), userController.createUser);
+router.put('/users/:id', requireAny('sub_user_list'), userController.updateUser);
+router.delete('/users/:id', requireAny('sub_user_list'), userController.deleteUser);
+
+// 14. Access Roles & Permissions (Divisi & Level)
+// Daftar divisi juga dibutuhkan form user untuk memilih divisi
+router.get('/access', requireAny('sub_access_list', 'sub_user_list'), accessController.getAllAccess);
+router.get('/access/:id', requireAny('sub_access_list', 'sub_user_list'), accessController.getAccessById);
+router.post('/access', requireAny('sub_access_list'), accessController.createAccess);
+router.put('/access/:id', requireAny('sub_access_list'), accessController.updateAccess);
+router.delete('/access/:id', requireAny('sub_access_list'), accessController.deleteAccess);
 
 module.exports = router;

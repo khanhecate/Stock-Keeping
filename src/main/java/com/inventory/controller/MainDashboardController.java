@@ -1,5 +1,13 @@
 package com.inventory.controller;
 
+import com.inventory.util.Navigator;
+import com.inventory.util.Session;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -9,191 +17,217 @@ import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.control.Separator;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
-import java.io.IOException;
-import java.util.Optional;
 
 public class MainDashboardController {
 
     @FXML private StackPane contentArea;
     @FXML private VBox sidebar;
     @FXML private VBox userSubMenu, peminjamanSubMenu, meetingSubMenu;
-    @FXML private Label brandText, lblInventory, lblMaster;
-    @FXML private Button btnCategory, btnSupplier, btnAsset, btnStockOpname, btnLocation, btnStatus, btnLoan, btnReportAsset, btnReportLoan;
-    @FXML private Button btnPeminjamanManage, btnReqBarang, btnListPeminjaman;
-    @FXML private Button btnPermission, btnUserManage, btnListUser, btnRegisterUser, btnLogUser, btnChangePassword, btnLogout;
+    @FXML private Label brandText, lblInventory, lblMaster, lblPageTitle, lblUser;
+    @FXML private Separator sep1, sep2, sep3, sep4;
+
+    @FXML private Button btnCategory, btnSupplier, btnAsset, btnInbound, btnLoan, btnReportAsset, btnStockOpname;
+    @FXML private Button btnPeminjamanManage, btnReqBarang, btnListPeminjaman, btnReportLoan;
+    @FXML private Button btnMeetingManage, btnMasterRoom, btnRequestRoom, btnListRoomBooking, btnReportRoomBooking;
+    @FXML private Button btnLocation, btnStatus, btnPermission;
+    @FXML private Button btnUserManage, btnListUser, btnRegisterUser, btnChangePassword, btnLogout;
 
     private boolean isExpanded = true;
+
+    /** Teks asli tiap tombol (tanpa panah), dipakai untuk menampilkan ulang saat sidebar dibuka. */
+    private final Map<Button, String> labels = new LinkedHashMap<>();
+    /** Judul halaman di bilah atas, menurut file FXML yang dimuat. */
+    private final Map<String, String> pageTitles = new HashMap<>();
+
+    @FXML
+    public void initialize() {
+        Navigator.setContentArea(contentArea);
+
+        for (Button b : new Button[]{btnCategory, btnSupplier, btnAsset, btnInbound, btnLoan, btnReportAsset, btnStockOpname,
+                btnPeminjamanManage, btnReqBarang, btnListPeminjaman, btnReportLoan,
+                btnMeetingManage, btnMasterRoom, btnRequestRoom, btnListRoomBooking, btnReportRoomBooking,
+                btnLocation, btnStatus, btnPermission, btnUserManage, btnListUser, btnRegisterUser, btnChangePassword, btnLogout}) {
+            labels.put(b, b.getText().replace(" ▼", "").replace(" ▲", ""));
+        }
+
+        pageTitles.put("/fxml/MasterCategory.fxml", "Data Kategori");
+        pageTitles.put("/fxml/MasterSupplier.fxml", "Data Supplier");
+        pageTitles.put("/fxml/MasterAsset.fxml", "Data Barang");
+        pageTitles.put("/fxml/TransactionInbound.fxml", "Barang Masuk");
+        pageTitles.put("/fxml/TransactionOutbound.fxml", "Barang Keluar");
+        pageTitles.put("/fxml/ReportAsset.fxml", "Laporan Barang");
+        pageTitles.put("/fxml/StockOpname.fxml", "Stock Opname");
+        pageTitles.put("/fxml/RequestBarang.fxml", "Request Barang");
+        pageTitles.put("/fxml/ListPeminjaman.fxml", "List Peminjaman");
+        pageTitles.put("/fxml/ReportLoan.fxml", "Laporan Peminjaman");
+        pageTitles.put("/fxml/MasterRoom.fxml", "Data Ruangan");
+        pageTitles.put("/fxml/RequestRoom.fxml", "Request Ruangan");
+        pageTitles.put("/fxml/ListRoomBooking.fxml", "List Peminjaman Ruangan");
+        pageTitles.put("/fxml/ReportRoomBooking.fxml", "Laporan Peminjaman Ruangan");
+        pageTitles.put("/fxml/MasterLocation.fxml", "Data Lokasi");
+        pageTitles.put("/fxml/MasterStatus.fxml", "Data Status");
+        pageTitles.put("/fxml/Permission.fxml", "Permission (Hak Akses Divisi)");
+        pageTitles.put("/fxml/ListUser.fxml", "List User");
+        pageTitles.put("/fxml/RegisterUser.fxml", "Register User");
+        pageTitles.put("/fxml/ChangePassword.fxml", "Ubah Password");
+
+        if (Session.getUser() != null) {
+            lblUser.setText(Session.getUser().getName() + "  |  " + Session.getUser().getDivisiLevel());
+        }
+        applyPermissions();
+    }
+
+    /** Tampilkan hanya menu yang izinnya dicentang untuk divisi user yang login. */
+    private void applyPermissions() {
+        Map<Button, String> required = new LinkedHashMap<>();
+        required.put(btnCategory, "sub_category");
+        required.put(btnSupplier, "sub_supplier");
+        required.put(btnAsset, "sub_asset");
+        required.put(btnInbound, "sub_inbound");
+        required.put(btnLoan, "sub_outbound");
+        required.put(btnReportAsset, "sub_report_history");
+        required.put(btnStockOpname, "sub_stock_opname");
+        required.put(btnReqBarang, "sub_loan");
+        required.put(btnListPeminjaman, "sub_loan");
+        required.put(btnReportLoan, "sub_report_loan");
+        required.put(btnMasterRoom, "sub_room");
+        required.put(btnRequestRoom, "sub_booking");
+        required.put(btnListRoomBooking, "sub_booking");
+        required.put(btnReportRoomBooking, "sub_report_booking");
+        required.put(btnLocation, "sub_location");
+        required.put(btnStatus, "sub_status");
+        required.put(btnPermission, "sub_access_list");
+        required.put(btnListUser, "sub_user_list");
+        required.put(btnRegisterUser, "sub_user_list");
+        required.forEach((button, key) -> show(button, Session.can(key)));
+
+        boolean inventory = anyVisible(btnCategory, btnSupplier, btnAsset, btnInbound, btnLoan, btnReportAsset, btnStockOpname);
+        boolean loans = anyVisible(btnReqBarang, btnListPeminjaman, btnReportLoan);
+        boolean rooms = anyVisible(btnMasterRoom, btnRequestRoom, btnListRoomBooking, btnReportRoomBooking);
+        boolean master = anyVisible(btnLocation, btnStatus, btnPermission, btnListUser, btnRegisterUser);
+
+        show(lblInventory, inventory);
+        show(btnPeminjamanManage, loans);
+        show(btnMeetingManage, rooms);
+        show(lblMaster, anyVisible(btnLocation, btnStatus, btnPermission));
+        show(btnUserManage, anyVisible(btnListUser, btnRegisterUser));
+        // "Ubah Password" selalu ada untuk semua user yang login
+
+        // Garis pemisah hanya muncul di antara dua kelompok yang sama-sama tampil
+        boolean[] groups = {inventory, loans, rooms, master};
+        Separator[] seps = {sep1, sep2, sep3};
+        for (int i = 0; i < seps.length; i++) {
+            boolean before = false, after = false;
+            for (int j = 0; j <= i; j++) before |= groups[j];
+            for (int j = i + 1; j < groups.length; j++) after |= groups[j];
+            show(seps[i], before && after);
+        }
+        show(sep4, true);
+    }
+
+    private static boolean anyVisible(Node... nodes) {
+        for (Node n : nodes) {
+            if (n.isVisible()) return true;
+        }
+        return false;
+    }
+
+    private static void show(Node node, boolean visible) {
+        node.setVisible(visible);
+        node.setManaged(visible);
+    }
+
+    // ================= SIDEBAR =================
+
+    private String arrow(VBox subMenu) {
+        return subMenu != null && subMenu.isVisible() ? "▲" : "▼";
+    }
+
+    private void setLabel(Button button, String arrowText) {
+        String base = labels.get(button);
+        button.setText(arrowText == null ? base : base + " " + arrowText);
+    }
 
     @FXML
     private void toggleSidebar() {
         if (isExpanded) {
-            // Sembunyikan Sidebar 
-            sidebar.setPrefWidth(60);
-            brandText.setVisible(false);
-            if(lblInventory != null) lblInventory.setVisible(false);
-            if(lblMaster != null) lblMaster.setVisible(false);
-            
-            btnCategory.setText("KTG");
-            btnSupplier.setText("SPL");
-            btnAsset.setText("IN");
-            if(btnStockOpname != null) btnStockOpname.setText("STK");
-            btnLoan.setText("OUT");
-            if(btnReportAsset != null) btnReportAsset.setText("RPT");
-            if(btnPeminjamanManage != null) btnPeminjamanManage.setText("PNJ " + (peminjamanSubMenu != null && peminjamanSubMenu.isVisible() ? "▲" : "▼"));
-            if(btnReqBarang != null) btnReqBarang.setText("REQ");
-            if(btnListPeminjaman != null) btnListPeminjaman.setText("LST");
-            btnReportLoan.setText("RLN");
-            if(btnLocation != null) btnLocation.setText("LKS");
-            if(btnPermission != null) btnPermission.setText("PRM");
-            if(btnUserManage != null) btnUserManage.setText("USR " + (userSubMenu.isVisible() ? "▲" : "▼"));
-            if(btnListUser != null) btnListUser.setText("LST");
-            if(btnRegisterUser != null) btnRegisterUser.setText("REG");
-            if(btnLogUser != null) btnLogUser.setText("LOG");
-            if(btnChangePassword != null) btnChangePassword.setText("PWD");
-            if(btnLogout != null) btnLogout.setText("OUT");
-            isExpanded = false;
+            sidebar.setPrefWidth(64);
+            show(brandText, false);
+            show(lblInventory, false);
+            show(lblMaster, false);
         } else {
-            // Tampilkan Sidebar 
             sidebar.setPrefWidth(250);
-            brandText.setVisible(true);
-            if(lblInventory != null) lblInventory.setVisible(true);
-            if(lblMaster != null) lblMaster.setVisible(true);
-            
-            btnCategory.setText("📦  Data Kategori");
-            btnSupplier.setText("🚚  Data Supplier");
-            btnAsset.setText("📦  Data Barang Masuk");
-            if(btnStockOpname != null) btnStockOpname.setText("📋  Stock Opname");
-            btnLoan.setText("📤  Data Barang Keluar");
-            if(btnReportAsset != null) btnReportAsset.setText("📊  Laporan Barang");
-            if(btnPeminjamanManage != null) btnPeminjamanManage.setText("🤝  Peminjaman " + (peminjamanSubMenu != null && peminjamanSubMenu.isVisible() ? "▲" : "▼"));
-            if(btnReqBarang != null) btnReqBarang.setText("📝  Request Barang");
-            if(btnListPeminjaman != null) btnListPeminjaman.setText("📋  List Peminjaman");
-            btnReportLoan.setText("📊  Laporan Peminjaman");
-            if(btnLocation != null) btnLocation.setText("🏢  Data Lokasi");
-            if(btnPermission != null) btnPermission.setText("🔐  Permission");
-            if(btnUserManage != null) btnUserManage.setText("👥  Manajemen User " + (userSubMenu.isVisible() ? "▲" : "▼"));
-            if(btnListUser != null) btnListUser.setText("📝  List User");
-            if(btnRegisterUser != null) btnRegisterUser.setText("➕  Register User");
-            if(btnLogUser != null) btnLogUser.setText("🕒  Log User");
-            if(btnChangePassword != null) btnChangePassword.setText("🔑  Ubah Password");
-            if(btnLogout != null) btnLogout.setText("🚪  Logout");
-            isExpanded = true;
+            show(brandText, true);
+            show(lblInventory, anyVisible(btnCategory, btnSupplier, btnAsset, btnInbound, btnLoan, btnReportAsset, btnStockOpname));
+            show(lblMaster, anyVisible(btnLocation, btnStatus, btnPermission));
         }
+        isExpanded = !isExpanded;
+
+        // Sidebar ciut: hanya ikon. Sidebar lebar: ikon dan teks.
+        ContentDisplay display = isExpanded ? ContentDisplay.LEFT : ContentDisplay.GRAPHIC_ONLY;
+        for (Button b : labels.keySet()) {
+            b.setContentDisplay(display);
+        }
+        setLabel(btnPeminjamanManage, arrow(peminjamanSubMenu));
+        setLabel(btnMeetingManage, arrow(meetingSubMenu));
+        setLabel(btnUserManage, arrow(userSubMenu));
     }
 
-    @FXML 
-    private void showCategory() { 
-        loadPage("/fxml/MasterCategory.fxml"); 
-    }
-    
-    @FXML 
-    private void showSupplier() { 
-        loadPage("/fxml/MasterSupplier.fxml"); 
-    }
-    
-    @FXML 
-    private void showAsset() { 
-        loadPage("/fxml/MasterAsset.fxml"); 
-    }
-    
-    @FXML 
-    private void showLocation() {
-        loadPage("/fxml/MasterLocation.fxml"); 
-    }
-    
-    @FXML 
-    private void showStatus() {
-        loadPage("/fxml/MasterStatus.fxml"); 
-    }
-    
-    @FXML 
-    private void showLoan() { 
-        loadPage("/fxml/TransactionOutbound.fxml"); 
-    }
-    
-    @FXML 
-    private void showReportLoan() { 
-        loadPage("/fxml/ReportLoan.fxml"); 
-    }
-    
-    @FXML 
-    private void showReportAsset() { 
-        loadPage("/fxml/ReportAsset.fxml"); 
-    }
-    
-    @FXML 
-    private void showStockOpname() { 
-        loadPage("/fxml/StockOpname.fxml"); 
-    }
-    
-    @FXML 
+    @FXML
     private void toggleUserMenu() {
-        if (userSubMenu != null) {
-            boolean isVisible = userSubMenu.isVisible();
-            userSubMenu.setVisible(!isVisible);
-            userSubMenu.setManaged(!isVisible);
-            if (isExpanded) {
-                btnUserManage.setText("👥  Manajemen User " + (!isVisible ? "▲" : "▼"));
-            } else {
-                btnUserManage.setText("USR " + (!isVisible ? "▲" : "▼"));
-            }
-        }
+        toggleSubMenu(userSubMenu, btnUserManage);
     }
-    
-    @FXML 
+
+    @FXML
     private void togglePeminjamanMenu() {
-        if (peminjamanSubMenu != null) {
-            boolean isVisible = peminjamanSubMenu.isVisible();
-            peminjamanSubMenu.setVisible(!isVisible);
-            peminjamanSubMenu.setManaged(!isVisible);
-            if (isExpanded) {
-                btnPeminjamanManage.setText("🤝  Peminjaman " + (!isVisible ? "▲" : "▼"));
-            } else {
-                btnPeminjamanManage.setText("PNJ " + (!isVisible ? "▲" : "▼"));
-            }
-        }
+        toggleSubMenu(peminjamanSubMenu, btnPeminjamanManage);
     }
 
     @FXML
     private void toggleMeetingMenu() {
-        if (meetingSubMenu != null) {
-            boolean isVisible = meetingSubMenu.isVisible();
-            meetingSubMenu.setVisible(!isVisible);
-            meetingSubMenu.setManaged(!isVisible);
-        }
+        toggleSubMenu(meetingSubMenu, btnMeetingManage);
     }
-    
+
+    private void toggleSubMenu(VBox subMenu, Button owner) {
+        if (subMenu == null) return;
+        boolean open = !subMenu.isVisible();
+        subMenu.setVisible(open);
+        subMenu.setManaged(open);
+        setLabel(owner, open ? "▲" : "▼");
+    }
+
+    // ================= NAVIGASI =================
+
+    @FXML private void showCategory() { loadPage("/fxml/MasterCategory.fxml"); }
+    @FXML private void showSupplier() { loadPage("/fxml/MasterSupplier.fxml"); }
+    @FXML private void showAsset() { loadPage("/fxml/MasterAsset.fxml"); }
+    @FXML private void showInbound() { loadPage("/fxml/TransactionInbound.fxml"); }
+    @FXML private void showLoan() { loadPage("/fxml/TransactionOutbound.fxml"); }
+    @FXML private void showLocation() { loadPage("/fxml/MasterLocation.fxml"); }
+    @FXML private void showStatus() { loadPage("/fxml/MasterStatus.fxml"); }
+    @FXML private void showReportLoan() { loadPage("/fxml/ReportLoan.fxml"); }
+    @FXML private void showReportAsset() { loadPage("/fxml/ReportAsset.fxml"); }
+    @FXML private void showStockOpname() { loadPage("/fxml/StockOpname.fxml"); }
     @FXML private void showReqBarang() { loadPage("/fxml/RequestBarang.fxml"); }
     @FXML private void showListPeminjaman() { loadPage("/fxml/ListPeminjaman.fxml"); }
-
     @FXML private void showMasterRoom() { loadPage("/fxml/MasterRoom.fxml"); }
     @FXML private void showRequestRoom() { loadPage("/fxml/RequestRoom.fxml"); }
     @FXML private void showListRoomBooking() { loadPage("/fxml/ListRoomBooking.fxml"); }
     @FXML private void showReportRoomBooking() { loadPage("/fxml/ReportRoomBooking.fxml"); }
-    
-    @FXML private void showPermission() { loadBlankPage("Permission"); }
-    @FXML private void showListUser() { loadBlankPage("List User"); }
-    @FXML private void showRegisterUser() { loadBlankPage("Register User"); }
-    @FXML private void showLogUser() { loadBlankPage("Log User"); }
-    @FXML private void showChangePassword() { loadBlankPage("Ubah Password"); }
+    @FXML private void showPermission() { loadPage("/fxml/Permission.fxml"); }
+    @FXML private void showListUser() { loadPage("/fxml/ListUser.fxml"); }
+    @FXML private void showRegisterUser() { loadPage("/fxml/RegisterUser.fxml"); }
+    @FXML private void showChangePassword() { loadPage("/fxml/ChangePassword.fxml"); }
 
-    private void loadBlankPage(String featureName) {
-        try {
-            FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/BlankPage.fxml"));
-            Parent root = loader.load();
-            BlankPageController controller = loader.getController();
-            controller.setFeatureName(featureName);
-            
-            contentArea.getChildren().clear();
-            contentArea.getChildren().add(root);
-        } catch (IOException e) {
-            System.err.println("Gagal memuat halaman Blank Page untuk " + featureName);
-            e.printStackTrace();
-        }
+    private void loadPage(String fxmlPath) {
+        Navigator.show(fxmlPath, null);
+        lblPageTitle.setText(pageTitles.getOrDefault(fxmlPath, "Dashboard"));
     }
 
     // ================= LOGOUT =================
@@ -205,37 +239,26 @@ public class MainDashboardController {
         alert.setContentText("Apakah Anda yakin ingin keluar dari sistem?");
 
         Optional<ButtonType> result = alert.showAndWait();
-        
+
         if (result.isPresent() && result.get() == ButtonType.OK) {
             try {
+                Session.clear();
                 Stage dashboardStage = (Stage) ((Node) event.getSource()).getScene().getWindow();
                 dashboardStage.close();
                 FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/Login.fxml"));
                 Parent root = loader.load();
-                
+
                 Stage loginStage = new Stage();
                 loginStage.setTitle("Login - StockKeeping");
                 loginStage.setScene(new Scene(root));
                 loginStage.centerOnScreen();
                 loginStage.setResizable(false);
                 loginStage.show();
-                
+
             } catch (Exception e) {
                 e.printStackTrace();
                 System.err.println("Gagal memuat halaman Login.");
             }
-        }
-    }
-    // =========================================================
-    
-    private void loadPage(String fxmlPath) {
-        try {
-            Parent root = FXMLLoader.load(getClass().getResource(fxmlPath));
-            contentArea.getChildren().clear();
-            contentArea.getChildren().add(root);
-        } catch (IOException e) {
-            System.err.println("Gagal memuat halaman: " + fxmlPath);
-            e.printStackTrace();
         }
     }
 }

@@ -2,13 +2,27 @@
  * API Client & UI Utilities
  */
 
+/**
+ * Baca respons JSON. 401 = sesi habis (kembali ke halaman login), 403 = tidak punya izin.
+ */
+async function parseResponse(res, endpoint) {
+    const body = await res.json();
+    if (res.status === 401 && endpoint !== '/auth/login' && endpoint !== '/auth/me' && typeof showLogin === 'function') {
+        showLogin();
+        showToast(body.message || 'Sesi berakhir. Silakan login kembali.', 'error');
+    } else if (res.status === 403) {
+        showToast(body.message || 'Anda tidak memiliki hak akses untuk fitur ini.', 'error');
+    }
+    return body;
+}
+
 const API = {
     baseUrl: '/api',
 
     async get(endpoint) {
         try {
             const res = await fetch(`${this.baseUrl}${endpoint}`);
-            return await res.json();
+            return await parseResponse(res, endpoint);
         } catch (err) {
             console.error(`GET ${endpoint} failed:`, err);
             return { success: false, message: 'Gagal menghubungi server: ' + err.message };
@@ -22,7 +36,7 @@ const API = {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(data)
             });
-            return await res.json();
+            return await parseResponse(res, endpoint);
         } catch (err) {
             console.error(`POST ${endpoint} failed:`, err);
             return { success: false, message: 'Gagal mengirim data: ' + err.message };
@@ -36,7 +50,7 @@ const API = {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(data)
             });
-            return await res.json();
+            return await parseResponse(res, endpoint);
         } catch (err) {
             console.error(`PUT ${endpoint} failed:`, err);
             return { success: false, message: 'Gagal memperbarui data: ' + err.message };
@@ -48,7 +62,7 @@ const API = {
             const res = await fetch(`${this.baseUrl}${endpoint}`, {
                 method: 'DELETE'
             });
-            return await res.json();
+            return await parseResponse(res, endpoint);
         } catch (err) {
             console.error(`DELETE ${endpoint} failed:`, err);
             return { success: false, message: 'Gagal menghapus data: ' + err.message };
@@ -71,12 +85,12 @@ function showToast(message, type = 'info') {
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
 
-    let icon = 'ℹ️';
-    if (type === 'success') icon = '✅';
-    if (type === 'error') icon = '⚠️';
+    let iconName = 'info';
+    if (type === 'success') iconName = 'circle-check';
+    if (type === 'error' || type === 'danger' || type === 'warning') iconName = 'triangle-alert';
 
     toast.innerHTML = `
-        <span style="font-size: 18px;">${icon}</span>
+        <span class="toast-icon">${icon(iconName, 20)}</span>
         <div class="toast-message">${escapeHtml(message)}</div>
     `;
 

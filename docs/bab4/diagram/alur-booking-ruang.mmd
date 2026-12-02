@@ -1,0 +1,12 @@
+flowchart TD
+    A([Butuh ruang rapat]) --> B[Menu Booking: Pesan Ruangan]
+    B --> C[Pilih ruangan, waktu mulai dan selesai, PIC, divisi, peserta, keperluan]
+    C --> D{Waktu selesai lebih besar dari waktu mulai?}
+    D -- Tidak --> E[Pesan kesalahan] --> C
+    D -- Ya --> F{Jadwal bentrok dengan booking lain<br/>di ruangan yang sama?}
+    F -- Ya --> G[Pesan: Jadwal bentrok] --> C
+    F -- Tidak --> H[Simpan ke tabel meeting_bookings]
+    H --> I{Perlu persetujuan?}
+    I -- Pending --> J[Admin mengubah status: Approved atau Rejected]
+    I -- Approved --> K([Booking tampil di agenda dashboard])
+    J --> K

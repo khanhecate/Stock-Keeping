@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import com.inventory.util.IconView?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox prefHeight="700.0" prefWidth="1000.0" spacing="20.0" style="-fx-background-color: #ecf0f1;" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.inventory.controller.RegisterUserController">
+    <padding><Insets bottom="20.0" left="20.0" right="20.0" top="20.0" /></padding>
+
+    <Label fx:id="lblTitle" style="-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #2c3e50;" text="Register User Baru" />
+
+    <VBox spacing="20.0" style="-fx-background-color: white; -fx-padding: 25; -fx-border-color: #e0e0e0; -fx-border-radius: 5; -fx-background-radius: 5;" maxWidth="720.0">
+        <GridPane hgap="30.0" vgap="15.0">
+            <columnConstraints>
+                <ColumnConstraints percentWidth="50.0" />
+                <ColumnConstraints percentWidth="50.0" />
+            </columnConstraints>
+            <children>
+                <VBox spacing="8.0" GridPane.columnIndex="0" GridPane.rowIndex="0">
+                    <Label text="Username *" style="-fx-text-fill: #7f8c8d;" />
+                    <TextField fx:id="txtUsername" prefHeight="35.0" promptText="Contoh: andi_it" />
+                </VBox>
+                <VBox spacing="8.0" GridPane.columnIndex="1" GridPane.rowIndex="0">
+                    <Label text="Nama Lengkap *" style="-fx-text-fill: #7f8c8d;" />
+                    <TextField fx:id="txtName" prefHeight="35.0" promptText="Contoh: Andi Pratama" />
+                </VBox>
+
+                <VBox spacing="8.0" GridPane.columnIndex="0" GridPane.rowIndex="1">
+                    <Label fx:id="lblPassword" text="Password * (minimal 6 karakter)" style="-fx-text-fill: #7f8c8d;" />
+                    <PasswordField fx:id="txtPassword" prefHeight="35.0" />
+                </VBox>
+                <VBox spacing="8.0" GridPane.columnIndex="1" GridPane.rowIndex="1">
+                    <Label text="Divisi / Grup Hak Akses *" style="-fx-text-fill: #7f8c8d;" />
+                    <ComboBox fx:id="cbAccess" prefHeight="35.0" prefWidth="Infinity" promptText="Pilih divisi" />
+                </VBox>
+
+                <VBox spacing="8.0" GridPane.columnIndex="0" GridPane.columnSpan="2" GridPane.rowIndex="2">
+                    <CheckBox fx:id="chkActive" selected="true" text="Akun aktif (boleh login ke sistem)" />
+                </VBox>
+            </children>
+        </GridPane>
+
+        <Label fx:id="lblError" visible="false" managed="false" style="-fx-text-fill: #e74c3c; -fx-font-weight: bold;" />
+
+        <HBox alignment="CENTER_RIGHT" spacing="15.0">
+            <Button onAction="#handleCancel" prefHeight="35.0" prefWidth="110.0" style="-fx-background-color: #8c98a4; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Batal" />
+            <Button onAction="#handleSave" prefHeight="35.0" prefWidth="150.0" style="-fx-background-color: #5d87ff; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Simpan" graphicTextGap="8.0">
+                <graphic><IconView name="save" size="16" color="#ffffff" /></graphic>
+            </Button>
+        </HBox>
+    </VBox>
+</VBox>

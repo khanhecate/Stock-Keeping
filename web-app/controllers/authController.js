@@ -1,120 +1,87 @@
 const { getPool, isDbConnected } = require('../config/database');
-const { ALL_PERMISSION_KEYS, _mockAccessRoles } = require('./accessController');
+const { _mockAccessRoles } = require('./accessController');
+const {
+    hashPassword, verifyPassword, setSessionCookie, clearSessionCookie, toSessionUser,
+    isLocked, recordFailure, clearFailures
+} = require('../middleware/auth');
 
-// In-memory fallback if MySQL is offline during initial preview
-const mockUsers = [
-    {
-        user_id: 1,
-        username: 'admin',
-        password: 'admin123',
-        name: 'Administrator IT',
-        access_id: 1,
-        divisi: 'Information Technology',
-        level: 'Administrator',
-        is_active: 1
-    },
-    {
-        user_id: 2,
-        username: 'staff_ga',
-        password: 'staff123',
-        name: 'Staff HR & General Affairs',
-        access_id: 2,
-        divisi: 'HR & GA',
-        level: 'Staff',
-        is_active: 1
-    },
-    {
-        user_id: 3,
-        username: 'staff_opr',
-        password: 'staff123',
-        name: 'Staff Operasional',
-        access_id: 3,
-        divisi: 'Operasional',
-        level: 'Staff',
-        is_active: 1
+/** Cari user aktif berdasarkan username, lengkap dengan password tersimpan. */
+async function findUserForLogin(username) {
+    if (isDbConnected()) {
+        const [rows] = await getPool().query(
+            `SELECT u.user_id, u.username, u.password, u.name, u.access_id,
+                    IFNULL(a.divisi, u.divisi) AS divisi,
+                    IFNULL(a.level, u.level) AS level,
+                    a.permissions
+             FROM users u
+             LEFT JOIN access_roles a ON u.access_id = a.access_id
+             WHERE u.username = ? AND u.is_active = 1`,
+            [username]
+        );
+        return rows[0] ? { row: rows[0], permissions: rows[0].permissions } : null;
     }
-];
+    // Mode demo (DB mati)
+    const { _mockUsersList } = require('./userController');
+    const u = _mockUsersList.find(x => x.username === username && x.is_active === 1);
+    if (!u) return null;
+    const role = _mockAccessRoles.find(r => r.access_id == u.access_id);
+    return { row: u, permissions: role ? role.permissions : [] };
+}
 
 async function login(req, res) {
-    const { username, password } = req.body;
+    const { username, password } = req.body || {};
     if (!username || !password) {
         return res.status(400).json({ success: false, message: 'Username dan Password wajib diisi!' });
     }
+    if (isLocked(req, username)) {
+        return res.status(429).json({ success: false, message: 'Terlalu banyak percobaan gagal. Coba lagi dalam 10 menit.' });
+    }
 
     try {
-        if (isDbConnected()) {
-            const pool = getPool();
-            const sql = `
-                SELECT u.user_id, u.username, u.name, u.access_id, u.is_active,
-                       IFNULL(a.divisi, u.divisi) AS divisi,
-                       IFNULL(a.level, u.level) AS level,
-                       a.permissions
-                FROM users u
-                LEFT JOIN access_roles a ON u.access_id = a.access_id
-                WHERE u.username = ? AND u.password = ? AND u.is_active = 1
-            `;
-            const [rows] = await pool.query(sql, [username, password]);
+        const found = await findUserForLogin(String(username));
+        const check = found ? await verifyPassword(password, found.row.password) : { ok: false };
 
-            if (rows.length > 0) {
-                const user = rows[0];
-                let perms = [];
-                if (user.permissions) {
-                    perms = typeof user.permissions === 'string' ? JSON.parse(user.permissions) : user.permissions;
-                }
-                // If Administrator or IT, ensure full permissions
-                if (user.level === 'Administrator' || (user.divisi && user.divisi.toLowerCase().includes('information technology'))) {
-                    perms = ALL_PERMISSION_KEYS;
-                }
+        if (!check.ok) {
+            recordFailure(req, username);
+            return res.status(401).json({ success: false, message: 'Username atau Password salah!' });
+        }
+        clearFailures(req, username);
 
-                return res.json({
-                    success: true,
-                    message: 'Login berhasil!',
-                    user: {
-                        userId: user.user_id,
-                        username: user.username,
-                        name: user.name,
-                        divisi: user.divisi || 'Umum',
-                        level: user.level || 'Staff',
-                        accessId: user.access_id,
-                        permissions: perms
-                    }
-                });
+        // Password lama (polos) di-hash saat login berhasil pertama kali
+        if (check.needsRehash) {
+            const hashed = await hashPassword(password);
+            if (isDbConnected()) {
+                await getPool().query('UPDATE users SET password = ? WHERE user_id = ?', [hashed, found.row.user_id]);
             } else {
-                return res.status(401).json({ success: false, message: 'Username atau Password salah!' });
-            }
-        } else {
-            // Fallback for offline mode preview
-            const user = mockUsers.find(u => u.username === username && u.password === password && u.is_active === 1);
-            if (user) {
-                const roleObj = _mockAccessRoles.find(r => r.access_id == user.access_id) || _mockAccessRoles[0];
-                let perms = roleObj ? roleObj.permissions : ALL_PERMISSION_KEYS;
-                if (user.level === 'Administrator') perms = ALL_PERMISSION_KEYS;
-
-                return res.json({
-                    success: true,
-                    message: 'Login berhasil (Mode Offline/Demo)',
-                    user: {
-                        userId: user.user_id,
-                        username: user.username,
-                        name: user.name,
-                        divisi: user.divisi,
-                        level: user.level,
-                        accessId: user.access_id,
-                        permissions: perms
-                    },
-                    isOfflineMode: true
-                });
-            } else {
-                return res.status(401).json({ success: false, message: 'Username atau Password salah!' });
+                found.row.password = hashed;
             }
         }
+
+        setSessionCookie(res, found.row.user_id);
+        return res.json({
+            success: true,
+            message: isDbConnected() ? 'Login berhasil!' : 'Login berhasil (Mode Offline/Demo)',
+            user: toSessionUser(found.row, found.permissions),
+            isOfflineMode: !isDbConnected()
+        });
     } catch (err) {
         console.error('Login error:', err);
-        return res.status(500).json({ success: false, message: 'Terjadi kesalahan sistem saat proses autentikasi: ' + err.message });
+        return res.status(500).json({ success: false, message: 'Terjadi kesalahan sistem saat proses autentikasi.' });
     }
 }
 
-async function getProfile(req, res) {
+function logout(req, res) {
+    clearSessionCookie(res);
+    return res.json({ success: true, message: 'Anda telah keluar.' });
+}
+
+/** Data user yang sedang login (izin dibaca ulang dari DB di middleware). */
+function me(req, res) {
+    return res.json({ success: true, user: req.user });
+}
+
+/** Cek status server, boleh diakses tanpa login. */
+function getProfile(req, res) {
     return res.json({
         success: true,
         isDbConnected: isDbConnected(),
@@ -122,7 +89,4 @@ async function getProfile(req, res) {
     });
 }
 
-module.exports = {
-    login,
-    getProfile
-};
+module.exports = { login, logout, me, getProfile };

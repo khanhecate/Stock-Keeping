@@ -21,10 +21,26 @@ public class AssetHistoryDAO {
         List<AssetHistory> list = new ArrayList<>();
         
         String sql = "SELECT DATE(a.created_at) as trans_date, a.barcode_code, a.name as asset_name, " +
-                     "'Barang Masuk' as trans_type, a.quantity, l.name as location, 'Stok Awal / Penambahan' as purpose " +
+                     "'Barang Masuk' as trans_type, " +
+                     // Stok awal = stok sekarang + yang sudah keluar + yang masih dipinjam - yang diterima setelahnya
+                     "GREATEST(0, a.quantity " +
+                     "+ IFNULL((SELECT SUM(o2.quantity) FROM outbounds o2 WHERE o2.asset_id = a.asset_id), 0) " +
+                     "+ IFNULL((SELECT SUM(l2.quantity) FROM loans l2 WHERE l2.asset_id = a.asset_id AND l2.status = 'Dipinjam'), 0) " +
+                     "- IFNULL((SELECT SUM(i2.quantity) FROM inbounds i2 WHERE i2.asset_id = a.asset_id), 0)) as quantity, " +
+                     "l.name as location, 'Stok Awal / Registrasi' as purpose " +
                      "FROM assets a LEFT JOIN locations l ON a.location_id = l.location_id " +
                      "WHERE a.is_deleted = 0 " +
                      
+                     "UNION ALL " +
+
+                     "SELECT i.inbound_date as trans_date, a.barcode_code, a.name as asset_name, " +
+                     "'Barang Masuk' as trans_type, i.quantity, l.name as location, " +
+                     "CONCAT('Penerimaan', IF(s.name IS NULL, '', CONCAT(' dari ', s.name)), " +
+                     "IF(i.doc_number IS NULL, '', CONCAT(' - Dok: ', i.doc_number))) as purpose " +
+                     "FROM inbounds i JOIN assets a ON i.asset_id = a.asset_id " +
+                     "LEFT JOIN locations l ON a.location_id = l.location_id " +
+                     "LEFT JOIN suppliers s ON i.supplier_id = s.supplier_id " +
+
                      "UNION ALL " +
                      
                      "SELECT o.outbound_date as trans_date, a.barcode_code, a.name as asset_name, " +

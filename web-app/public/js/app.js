@@ -9,16 +9,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
 let currentUser = null;
 let currentView = 'dashboard';
+let appBooted = false;
 
-function initApp() {
-    checkAuth();
+async function initApp() {
     initTheme();
-    initNavigation();
-    initModals();
+    initLoginForm();
     checkDbStatus();
 
-    // Default view
-    loadView('dashboard');
+    // Sesi login disimpan server di cookie HttpOnly; tanya server siapa yang sedang login
+    const res = await API.get('/auth/me');
+    if (res.success && res.user) {
+        startSession(res.user);
+    } else {
+        showLogin();
+    }
 }
 
 /* ==========================================================================
@@ -28,48 +32,74 @@ function initApp() {
 const ALL_PERMISSION_KEYS = [
     'menu_dashboard', 'menu_master', 'menu_transaksi', 'menu_laporan', 'menu_akses',
     'sub_asset', 'sub_category', 'sub_room', 'sub_location', 'sub_status', 'sub_supplier',
-    'sub_loan', 'sub_outbound', 'sub_booking', 'sub_stock_opname',
+    'sub_loan', 'sub_inbound', 'sub_outbound', 'sub_booking', 'sub_stock_opname',
     'sub_report_history', 'sub_report_loan', 'sub_report_booking',
     'sub_user_list', 'sub_access_list'
 ];
 
-function checkAuth() {
-    const storedUser = localStorage.getItem('inventory_user');
-    if (!storedUser) {
-        // Auto default to IT Administrator
-        currentUser = {
-            userId: 1,
-            username: 'admin',
-            name: 'Administrator IT',
-            divisi: 'Information Technology',
-            level: 'Administrator',
-            role: 'Admin',
-            permissions: ALL_PERMISSION_KEYS
-        };
-        localStorage.setItem('inventory_user', JSON.stringify(currentUser));
-    } else {
-        currentUser = JSON.parse(storedUser);
-        if (!currentUser.permissions || currentUser.permissions.length === 0) {
-            if (currentUser.level === 'Administrator' || (currentUser.divisi && currentUser.divisi.toLowerCase().includes('information technology'))) {
-                currentUser.permissions = ALL_PERMISSION_KEYS;
-            }
-        }
-    }
-
-    // Update UI User display
+function renderCurrentUser() {
     const userNameEl = document.getElementById('currentUserName');
     const userRoleEl = document.getElementById('currentUserRole');
     const userAvatarEl = document.getElementById('currentUserAvatar');
 
     if (userNameEl) userNameEl.textContent = currentUser.name || currentUser.username;
     if (userRoleEl) {
-        userRoleEl.textContent = currentUser.divisi ? `${currentUser.divisi} (${currentUser.level || 'Staff'})` : (currentUser.role || 'Staff');
+        userRoleEl.textContent = currentUser.divisi ? `${currentUser.divisi} (${currentUser.level || 'Staff'})` : 'Staff';
     }
     if (userAvatarEl) {
         userAvatarEl.textContent = (currentUser.name || currentUser.username).charAt(0).toUpperCase();
     }
+}
 
+function hasPermission(key) {
+    return !!currentUser && Array.isArray(currentUser.permissions) && currentUser.permissions.includes(key);
+}
+
+/** Tampilkan aplikasi untuk user yang sudah login. Izin yang dipakai berasal dari server. */
+function startSession(user) {
+    currentUser = user;
+    document.getElementById('loginScreen').hidden = true;
+    document.getElementById('appContainer').hidden = false;
+
+    renderCurrentUser();
     applyUserPermissions(currentUser.permissions);
+    applyReportPermissions();
+
+    if (!appBooted) {
+        initNavigation();
+        initModals();
+        appBooted = true;
+    }
+
+    // Buka halaman pertama yang boleh diakses user
+    const firstItem = Array.from(document.querySelectorAll('.nav-item[data-view]'))
+        .find(el => el.style.display !== 'none');
+    const view = firstItem ? firstItem.getAttribute('data-view') : 'dashboard';
+    document.querySelectorAll('.nav-item[data-view]').forEach(n => n.classList.toggle('active', n === firstItem));
+    loadView(view);
+}
+
+function showLogin() {
+    currentUser = null;
+    document.getElementById('appContainer').hidden = true;
+    document.getElementById('loginScreen').hidden = false;
+    const form = document.getElementById('loginForm');
+    if (form) form.reset();
+    const err = document.getElementById('loginError');
+    if (err) err.textContent = '';
+    const userInput = document.getElementById('loginUsername');
+    if (userInput) userInput.focus();
+}
+
+/** Muat ulang izin dari server (mis. setelah hak akses diubah). */
+async function refreshSession() {
+    const res = await API.get('/auth/me');
+    if (res.success && res.user) {
+        currentUser = res.user;
+        renderCurrentUser();
+        applyUserPermissions(currentUser.permissions);
+        applyReportPermissions();
+    }
 }
 
 function applyUserPermissions(permissions) {
@@ -77,21 +107,11 @@ function applyUserPermissions(permissions) {
         permissions = [];
     }
 
-    const isSuperAdmin = currentUser && (
-        currentUser.level === 'Administrator' ||
-        (currentUser.divisi && currentUser.divisi.toLowerCase().includes('information technology')) ||
-        currentUser.role === 'Admin'
-    );
-
     // Filter all nav items with data-perm
     const navItems = document.querySelectorAll('.nav-item[data-perm]');
     navItems.forEach(item => {
         const permKey = item.getAttribute('data-perm');
-        if (isSuperAdmin || permissions.includes(permKey)) {
-            item.style.display = 'flex';
-        } else {
-            item.style.display = 'none';
-        }
+        item.style.display = permissions.includes(permKey) ? 'flex' : 'none';
     });
 
     // Check parent nav-section headers with data-group
@@ -100,17 +120,55 @@ function applyUserPermissions(permissions) {
         const visibleItems = Array.from(section.querySelectorAll('.nav-item[data-perm]')).filter(
             el => el.style.display !== 'none'
         );
-        if (visibleItems.length > 0) {
-            section.style.display = 'block';
+        section.style.display = visibleItems.length > 0 ? 'block' : 'none';
+    });
+}
+
+/** Kartu dan tabel di halaman Laporan mengikuti izin sub_report_*. */
+function applyReportPermissions() {
+    document.querySelectorAll('[data-report-perm]').forEach(el => {
+        el.hidden = !hasPermission(el.getAttribute('data-report-perm'));
+    });
+}
+
+function initLoginForm() {
+    const form = document.getElementById('loginForm');
+    if (!form) return;
+
+    const pwd = document.getElementById('loginPassword');
+    const toggle = document.getElementById('togglePassword');
+    toggle.addEventListener('click', () => {
+        const show = pwd.type === 'password';
+        pwd.type = show ? 'text' : 'password';
+        toggle.textContent = show ? 'Sembunyikan' : 'Tampilkan';
+        toggle.setAttribute('aria-pressed', String(show));
+    });
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const err = document.getElementById('loginError');
+        const btn = document.getElementById('loginSubmit');
+        err.textContent = '';
+        btn.disabled = true;
+        const res = await API.post('/auth/login', {
+            username: document.getElementById('loginUsername').value.trim(),
+            password: pwd.value
+        });
+        btn.disabled = false;
+
+        if (res.success && res.user) {
+            startSession(res.user);
         } else {
-            section.style.display = 'none';
+            err.textContent = res.message || 'Login gagal.';
+            pwd.value = '';
+            pwd.focus();
         }
     });
 }
 
-function logout() {
+async function logout() {
     if (confirm('Apakah Anda yakin ingin keluar dari sistem?')) {
-        localStorage.removeItem('inventory_user');
+        await API.post('/auth/logout', {});
         window.location.reload();
     }
 }
@@ -202,6 +260,7 @@ function loadView(viewName) {
         'statuses': ['Status Inventaris', 'Pengaturan label status ketersediaan barang'],
         'suppliers': ['Data Supplier / Vendor', 'Daftar penyedia barang dan kontak vendor resmi'],
         'loans': ['Peminjaman Barang', 'Pencatatan sirkulasi peminjaman dan pengembalian aset'],
+        'inbounds': ['Barang Masuk (Inbound)', 'Pencatatan penerimaan barang dari supplier dan penambahan stok'],
         'outbounds': ['Barang Keluar (Outbound)', 'Pencatatan pengeluaran barang habis pakai atau mutasi'],
         'bookings': ['Booking Ruangan Rapat', 'Jadwal pemesanan ruangan dan pencegahan tabrakan jam'],
         'stock-opname': ['Stock Opname', 'Audit berkala komparasi stok fisik riil dengan sistem'],
@@ -225,6 +284,7 @@ function loadView(viewName) {
         case 'statuses': loadStatusesData(); break;
         case 'suppliers': loadSuppliersData(); break;
         case 'loans': loadLoansData(); break;
+        case 'inbounds': loadInboundsData(); break;
         case 'outbounds': loadOutboundsData(); break;
         case 'bookings': loadBookingsData(); break;
         case 'stock-opname': loadStockOpnameData(); break;
@@ -299,10 +359,10 @@ async function loadDashboardData() {
                         <span class="badge badge-success" style="font-size:11px;">${b.status}</span>
                     </div>
                     <div style="font-size:12px; color:var(--text-secondary); margin-bottom:4px;">
-                        ⏰ ${b.start_time.substring(11, 16)} - ${b.end_time.substring(11, 16)} WIB
+                        ${icon('clock')} ${b.start_time.substring(11, 16)} - ${b.end_time.substring(11, 16)} WIB
                     </div>
                     <div style="font-size:12px; color:var(--text-muted);">
-                        👤 ${escapeHtml(b.pic_name)} (${escapeHtml(b.division)})
+                        ${icon('user')} ${escapeHtml(b.pic_name)} (${escapeHtml(b.division)})
                     </div>
                 </div>
             `).join('');
@@ -356,8 +416,8 @@ function renderAssetsTable(items) {
             <td>${getStatusBadge(a.status)}</td>
             <td>${escapeHtml(a.location_name || '-')}</td>
             <td style="white-space:nowrap;">
-                <button class="btn btn-secondary btn-sm" onclick="openEditAssetModal(${a.asset_id})">✏️ Edit</button>
-                <button class="btn btn-danger btn-sm" onclick="confirmDeleteAsset(${a.asset_id}, '${escapeHtml(a.name)}')">🗑️</button>
+                <button class="btn btn-secondary btn-sm" onclick="openEditAssetModal(${a.asset_id})">${icon('pencil')} Edit</button>
+                <button class="btn btn-danger btn-sm" onclick="confirmDeleteAsset(${a.asset_id}, '${escapeHtml(a.name)}')" title="Hapus" aria-label="Hapus">${icon('trash-2')}</button>
             </td>
         </tr>
     `).join('');
@@ -496,8 +556,8 @@ async function loadCategoriesData() {
             <td><strong>${escapeHtml(c.name)}</strong></td>
             <td><span class="badge ${c.type === 'ASET' ? 'badge-info' : 'badge-warning'}">${c.type}</span></td>
             <td>
-                <button class="btn btn-secondary btn-sm" onclick="openEditCategoryModal(${c.category_id})">✏️ Edit</button>
-                <button class="btn btn-danger btn-sm" onclick="deleteCategory(${c.category_id})">🗑️</button>
+                <button class="btn btn-secondary btn-sm" onclick="openEditCategoryModal(${c.category_id})">${icon('pencil')} Edit</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteCategory(${c.category_id})" title="Hapus" aria-label="Hapus">${icon('trash-2')}</button>
             </td>
         </tr>
     `).join('');
@@ -569,8 +629,8 @@ async function loadRoomsData() {
             <td><strong>${escapeHtml(r.name)}</strong></td>
             <td>${escapeHtml(r.description || '-')}</td>
             <td>
-                <button class="btn btn-secondary btn-sm" onclick="openEditRoomModal(${r.room_id})">✏️ Edit</button>
-                <button class="btn btn-danger btn-sm" onclick="deleteRoom(${r.room_id})">🗑️</button>
+                <button class="btn btn-secondary btn-sm" onclick="openEditRoomModal(${r.room_id})">${icon('pencil')} Edit</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteRoom(${r.room_id})" title="Hapus" aria-label="Hapus">${icon('trash-2')}</button>
             </td>
         </tr>
     `).join('');
@@ -639,8 +699,8 @@ async function loadLocationsData() {
             <td><strong>${escapeHtml(l.name)}</strong></td>
             <td>${escapeHtml(l.description || '-')}</td>
             <td>
-                <button class="btn btn-secondary btn-sm" onclick="openEditLocationModal(${l.location_id})">✏️ Edit</button>
-                <button class="btn btn-danger btn-sm" onclick="deleteLocation(${l.location_id})">🗑️</button>
+                <button class="btn btn-secondary btn-sm" onclick="openEditLocationModal(${l.location_id})">${icon('pencil')} Edit</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteLocation(${l.location_id})" title="Hapus" aria-label="Hapus">${icon('trash-2')}</button>
             </td>
         </tr>
     `).join('');
@@ -706,8 +766,8 @@ async function loadStatusesData() {
             <td><strong>${escapeHtml(s.name)}</strong></td>
             <td>${escapeHtml(s.description || '-')}</td>
             <td>
-                <button class="btn btn-secondary btn-sm" onclick="openEditStatusModal(${s.status_id})">✏️ Edit</button>
-                <button class="btn btn-danger btn-sm" onclick="deleteStatus(${s.status_id})">🗑️</button>
+                <button class="btn btn-secondary btn-sm" onclick="openEditStatusModal(${s.status_id})">${icon('pencil')} Edit</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteStatus(${s.status_id})" title="Hapus" aria-label="Hapus">${icon('trash-2')}</button>
             </td>
         </tr>
     `).join('');
@@ -771,12 +831,12 @@ async function loadSuppliersData() {
         <tr>
             <td>${i + 1}</td>
             <td><strong>${escapeHtml(s.name)}</strong></td>
-            <td>📞 ${escapeHtml(s.phone || '-')}</td>
-            <td>✉️ ${escapeHtml(s.email || '-')}</td>
+            <td>${icon('phone')} ${escapeHtml(s.phone || '-')}</td>
+            <td>${icon('mail')} ${escapeHtml(s.email || '-')}</td>
             <td>${escapeHtml(s.address || '-')}</td>
             <td>
-                <button class="btn btn-secondary btn-sm" onclick="openEditSupplierModal(${s.supplier_id})">✏️ Edit</button>
-                <button class="btn btn-danger btn-sm" onclick="deleteSupplier(${s.supplier_id})">🗑️</button>
+                <button class="btn btn-secondary btn-sm" onclick="openEditSupplierModal(${s.supplier_id})">${icon('pencil')} Edit</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteSupplier(${s.supplier_id})" title="Hapus" aria-label="Hapus">${icon('trash-2')}</button>
             </td>
         </tr>
     `).join('');
@@ -871,7 +931,7 @@ async function loadLoansData() {
             <td>
                 ${l.status === 'Dipinjam' ? `
                     <button class="btn btn-success btn-sm" onclick="returnLoanItem(${l.loan_id})">
-                        🔄 Kembalikan
+                        ${icon('rotate-ccw')} Kembalikan
                     </button>
                 ` : `
                     <span style="font-size:12px; color:var(--text-muted);">Selesai</span>
@@ -932,6 +992,86 @@ async function returnLoanItem(loanId) {
         } else {
             showToast(res.message, 'error');
         }
+    }
+}
+
+/* ==========================================================================
+   6b. TRANSAKSI: BARANG MASUK (INBOUND)
+   ========================================================================== */
+
+let inboundsList = [];
+
+async function loadInboundsData() {
+    const res = await API.get('/inbounds');
+    if (!res.success) return;
+    inboundsList = res.data || [];
+
+    const tbody = document.querySelector('#inboundsTable tbody');
+    if (!tbody) return;
+
+    if (inboundsList.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:30px;">Belum ada riwayat penerimaan barang.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = inboundsList.map((o, i) => `
+        <tr>
+            <td>${i + 1}</td>
+            <td>
+                <span class="barcode-badge">${escapeHtml(o.barcode_code)}</span><br>
+                <strong>${escapeHtml(o.asset_name)}</strong>
+            </td>
+            <td><strong>+${o.quantity}</strong></td>
+            <td>${escapeHtml(o.supplier_name || '-')}</td>
+            <td>${o.inbound_date}</td>
+            <td>${escapeHtml(o.doc_number || '-')}</td>
+            <td><small>${escapeHtml(o.notes || '-')}${o.received_by ? ` <em>(oleh ${escapeHtml(o.received_by)})</em>` : ''}</small></td>
+        </tr>
+    `).join('');
+}
+
+async function openAddInboundModal() {
+    document.getElementById('inboundForm').reset();
+    document.getElementById('inboundDate').value = new Date().toISOString().split('T')[0];
+
+    const [assetsRes, suppRes] = await Promise.all([
+        API.get('/assets'),
+        API.get('/suppliers')
+    ]);
+
+    const assetSelect = document.getElementById('inboundAsset');
+    if (assetSelect && assetsRes.data) {
+        assetSelect.innerHTML = '<option value="">-- Pilih Barang --</option>' +
+            assetsRes.data.map(a => `<option value="${a.asset_id}">[${a.barcode_code}] ${escapeHtml(a.name)} (Stok: ${a.quantity})</option>`).join('');
+    }
+
+    const suppSelect = document.getElementById('inboundSupplier');
+    if (suppSelect && suppRes.data) {
+        suppSelect.innerHTML = '<option value="">-- Tanpa Supplier --</option>' +
+            suppRes.data.map(s => `<option value="${s.supplier_id}">${escapeHtml(s.name)}</option>`).join('');
+    }
+
+    openModal('inboundModal');
+}
+
+async function handleInboundSubmit(e) {
+    e.preventDefault();
+    const payload = {
+        asset_id: document.getElementById('inboundAsset').value,
+        supplier_id: document.getElementById('inboundSupplier').value,
+        quantity: document.getElementById('inboundQty').value,
+        inbound_date: document.getElementById('inboundDate').value,
+        doc_number: document.getElementById('inboundDoc').value.trim(),
+        notes: document.getElementById('inboundNotes').value.trim()
+    };
+
+    const res = await API.post('/inbounds', payload);
+    if (res.success) {
+        showToast(res.message, 'success');
+        closeModal('inboundModal');
+        loadInboundsData();
+    } else {
+        showToast(res.message, 'error');
     }
 }
 
@@ -1040,8 +1180,8 @@ async function loadBookingsData() {
             <td>${i + 1}</td>
             <td><strong>${escapeHtml(b.room_name)}</strong></td>
             <td>
-                <div>📅 ${b.start_time.substring(0, 10)}</div>
-                <small style="color:var(--text-muted);">⏰ ${b.start_time.substring(11, 16)} s/d ${b.end_time.substring(11, 16)} WIB</small>
+                <div>${icon('calendar')} ${b.start_time.substring(0, 10)}</div>
+                <small style="color:var(--text-muted);">${icon('clock')} ${b.start_time.substring(11, 16)} s/d ${b.end_time.substring(11, 16)} WIB</small>
             </td>
             <td>
                 <strong>${escapeHtml(b.pic_name)}</strong><br>
@@ -1092,12 +1232,12 @@ async function checkBookingAvailability() {
         banner.className = 'db-status-pill online';
         banner.style.width = '100%';
         banner.style.padding = '8px 12px';
-        banner.innerHTML = '✅ Ruangan TERSEDIA pada waktu yang dipilih!';
+        banner.innerHTML = icon('circle-check') + ' Ruangan TERSEDIA pada waktu yang dipilih!';
     } else {
         banner.className = 'db-status-pill offline';
         banner.style.width = '100%';
         banner.style.padding = '8px 12px';
-        banner.innerHTML = '⚠️ PERINGATAN: Jadwal BENTROK dengan pemesanan lain!';
+        banner.innerHTML = icon('triangle-alert') + ' PERINGATAN: Jadwal BENTROK dengan pemesanan lain!';
     }
 }
 
@@ -1160,7 +1300,7 @@ async function loadStockOpnameData() {
             <td>${getStatusBadge(s.status)}</td>
             <td>
                 <button class="btn btn-primary btn-sm" onclick="openAdjustStockModal(${s.asset_id})">
-                    ⚖️ Sesuaikan Stok
+                    ${icon('scale')} Sesuaikan Stok
                 </button>
             </td>
         </tr>
@@ -1205,6 +1345,17 @@ async function handleStockOpnameSubmit(e) {
 let reportHistoryList = [];
 
 async function loadReportsData() {
+    // Data untuk pratinjau cetak (hanya yang boleh diakses user ini)
+    if (hasPermission('sub_report_loan')) {
+        const l = await API.get('/loans');
+        if (l.success) loansList = l.data || [];
+    }
+    if (hasPermission('sub_report_booking')) {
+        const b = await API.get('/bookings');
+        if (b.success) bookingsList = b.data || [];
+    }
+
+    if (!hasPermission('sub_report_history')) return;
     const res = await API.get('/reports/history');
     if (!res.success) return;
     reportHistoryList = res.data || [];
@@ -1391,6 +1542,7 @@ function initModals() {
     document.getElementById('statusForm')?.addEventListener('submit', handleStatusSubmit);
     document.getElementById('supplierForm')?.addEventListener('submit', handleSupplierSubmit);
     document.getElementById('loanForm')?.addEventListener('submit', handleLoanSubmit);
+    document.getElementById('inboundForm')?.addEventListener('submit', handleInboundSubmit);
     document.getElementById('outboundForm')?.addEventListener('submit', handleOutboundSubmit);
     document.getElementById('bookingForm')?.addEventListener('submit', handleBookingSubmit);
     document.getElementById('stockOpnameForm')?.addEventListener('submit', handleStockOpnameSubmit);
@@ -1446,11 +1598,11 @@ async function loadUsersData() {
             <td>
                 <div style="display:flex; gap:6px;">
                     <button class="btn btn-secondary btn-sm" onclick="openEditUserModal(${u.user_id})" title="Edit User">
-                        ✏️ Edit
+                        ${icon('pencil')} Edit
                     </button>
                     ${u.username === 'admin' ? '' : `
                         <button class="btn btn-danger btn-sm" onclick="deleteUser(${u.user_id}, '${escapeHtml(u.username)}')" title="Hapus User">
-                            🗑️ Hapus
+                            ${icon('trash-2')} Hapus
                         </button>
                     `}
                 </div>
@@ -1558,17 +1710,7 @@ async function handleUserSubmit(e) {
 
             // If updating current user's profile, update session
             if (id && currentUser && currentUser.userId == id) {
-                currentUser.name = name;
-                if (res.user) {
-                    currentUser.divisi = res.user.divisi;
-                    currentUser.level = res.user.level;
-                    if (res.user.permissions) {
-                        currentUser.permissions = res.user.permissions;
-                        applyUserPermissions(currentUser.permissions);
-                    }
-                }
-                localStorage.setItem('inventory_user', JSON.stringify(currentUser));
-                checkAuth();
+                refreshSession();
             }
         } else {
             showToast(res.message || 'Gagal menyimpan data pengguna', 'danger');
@@ -1768,9 +1910,7 @@ async function saveAccessPermissions() {
             
             // If current user belongs to this access role, update live permissions!
             if (currentUser && currentUser.divisi === divisi && currentUser.level === level) {
-                currentUser.permissions = checkedPerms;
-                localStorage.setItem('inventory_user', JSON.stringify(currentUser));
-                applyUserPermissions(currentUser.permissions);
+                refreshSession();
             }
 
             closeAccessForm();

@@ -35,3 +35,11 @@ node_modules/
 scripts/.env.local
 *.bak
 graphify-out/
+
+# macOS
+.DS_Store
+
+# Tool lokal
+.graphify*
+.env.*
+!.env.example

@@ -11,7 +11,8 @@ Instalasi lengkap (macOS, Linux, Windows), konfigurasi, dan perbandingan fitur W
 - Barang keluar (barang habis pakai).
 - Booking ruang rapat dengan pengecekan bentrok jadwal dan persetujuan (`Pending`, `Approved`, `Rejected`).
 - Stock opname.
-- Manajemen user dan hak akses per divisi.
+- Barang masuk (penerimaan) dari supplier dengan nomor dokumen.
+- Login, manajemen user, dan hak akses per divisi (checklist modul).
 - Ekspor Excel (aset/stok, peminjaman, booking) dan pratinjau cetak dengan kolom tanda tangan.
 - Mode gelap dan terang.
 
@@ -44,8 +45,8 @@ Login awal: `admin` / `admin123`. Ganti sebelum dipakai di luar uji coba.
 | `database/migrations/` | Migrasi untuk database yang sudah ada |
 | `scripts/` | Pembuat presentasi `.pptx` (`npm run generate-ppt`) |
 
-## Peringatan
-API belum memakai autentikasi di sisi server dan password disimpan polos. Jangan buka ke jaringan yang tidak dipercaya. Detail di [README utama](../README.md#catatan-keamanan).
+## Keamanan
+Login dan hak akses per divisi dijaga di sisi server. Isi `SESSION_SECRET` di `.env`. Detail di [README utama](../README.md#catatan-keamanan).
 
 ## Dokumen
 - Buku panduan web: `../Manual_Book_Web.html` (buka langsung sebagai file).

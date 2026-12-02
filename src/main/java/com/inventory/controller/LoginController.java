@@ -1,7 +1,12 @@
 package com.inventory.controller;
 
+import com.inventory.dao.AccessRoleDAO;
 import com.inventory.dao.UserDAO;
 import com.inventory.model.User;
+import com.inventory.util.PermissionKeys;
+import com.inventory.util.Session;
+import java.util.HashSet;
+import java.util.Set;
 import java.io.IOException;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
@@ -39,6 +44,11 @@ public class LoginController {
 
             if (user != null) {
                 lblError.setVisible(false);
+                // Administrator / IT memegang semua izin; user lain mengikuti centang divisinya
+                Set<String> perms = Session.isSuperAdmin(user)
+                        ? new HashSet<>(PermissionKeys.allKeys())
+                        : new HashSet<>(new AccessRoleDAO().permissionsOf(user.getAccessId()));
+                Session.start(user, perms);
                 try {
                     FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/MainDashboard.fxml"));
                     Parent root = loader.load();

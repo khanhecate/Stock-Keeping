@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import com.inventory.util.IconView?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox prefHeight="700.0" prefWidth="1000.0" spacing="20.0" style="-fx-background-color: #ecf0f1;" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.inventory.controller.PermissionController">
+    <padding><Insets bottom="20.0" left="20.0" right="20.0" top="20.0" /></padding>
+
+    <Label style="-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #2c3e50;" text="Permission: Hak Akses Menu per Divisi" />
+
+    <HBox spacing="20.0" VBox.vgrow="ALWAYS">
+        <VBox spacing="10.0" prefWidth="330.0" minWidth="300.0" style="-fx-background-color: white; -fx-padding: 15; -fx-border-color: #e0e0e0; -fx-border-radius: 5; -fx-background-radius: 5;">
+            <HBox alignment="CENTER_LEFT">
+                <Label style="-fx-font-weight: bold; -fx-text-fill: #7f8c8d;" text="Daftar Divisi" />
+                <Region HBox.hgrow="ALWAYS" />
+                <Button onAction="#handleNew" style="-fx-background-color: #5d87ff; -fx-text-fill: white; -fx-cursor: hand;" text="Divisi Baru" graphicTextGap="6.0">
+                    <graphic><IconView name="plus" size="14" color="#ffffff" /></graphic>
+                </Button>
+            </HBox>
+            <TableView fx:id="tableRole" VBox.vgrow="ALWAYS">
+                <columns>
+                    <TableColumn fx:id="colDivisi" prefWidth="170.0" text="Divisi" />
+                    <TableColumn fx:id="colLevel" prefWidth="80.0" text="Level" />
+                    <TableColumn fx:id="colUsers" prefWidth="60.0" text="User" />
+                </columns>
+            </TableView>
+        </VBox>
+
+        <VBox spacing="12.0" HBox.hgrow="ALWAYS" style="-fx-background-color: white; -fx-padding: 20; -fx-border-color: #e0e0e0; -fx-border-radius: 5; -fx-background-radius: 5;">
+            <Label fx:id="lblFormTitle" style="-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #5d87ff;" text="Pilih divisi di kiri atau buat divisi baru" />
+            <HBox spacing="15.0">
+                <VBox spacing="6.0" HBox.hgrow="ALWAYS">
+                    <Label text="Divisi *" style="-fx-text-fill: #7f8c8d;" />
+                    <TextField fx:id="txtDivisi" prefHeight="32.0" promptText="Contoh: Information Technology" />
+                </VBox>
+                <VBox spacing="6.0" prefWidth="200.0">
+                    <Label text="Level *" style="-fx-text-fill: #7f8c8d;" />
+                    <TextField fx:id="txtLevel" prefHeight="32.0" promptText="Administrator / Staff" />
+                </VBox>
+            </HBox>
+
+            <Label style="-fx-text-fill: #7f8c8d;" text="Centang modul yang boleh dipakai divisi ini:" />
+            <ScrollPane fitToWidth="true" VBox.vgrow="ALWAYS" style="-fx-background-color: transparent; -fx-background: white;">
+                <VBox fx:id="boxPermissions" spacing="6.0" />
+            </ScrollPane>
+
+            <Label fx:id="lblInfo" wrapText="true" visible="false" managed="false" style="-fx-font-weight: bold;" />
+
+            <HBox spacing="10.0" alignment="CENTER_LEFT">
+                <Button onAction="#handleCheckAll" style="-fx-background-color: #ecf0f1; -fx-cursor: hand;" text="Pilih Semua" />
+                <Button onAction="#handleUncheckAll" style="-fx-background-color: #ecf0f1; -fx-cursor: hand;" text="Batal Semua" />
+                <Region HBox.hgrow="ALWAYS" />
+                <Button fx:id="btnDelete" disable="true" onAction="#handleDelete" style="-fx-background-color: #e74c3c; -fx-text-fill: white; -fx-cursor: hand;" text="Hapus Divisi" graphicTextGap="6.0">
+                    <graphic><IconView name="trash-2" size="16" color="#ffffff" /></graphic>
+                </Button>
+                <Button onAction="#handleSave" prefWidth="190.0" style="-fx-background-color: #5d87ff; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Simpan Pengaturan Akses" graphicTextGap="8.0">
+                    <graphic><IconView name="save" size="16" color="#ffffff" /></graphic>
+                </Button>
+            </HBox>
+        </VBox>
+    </HBox>
+</VBox>

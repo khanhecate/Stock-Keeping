@@ -1,0 +1,12 @@
+flowchart TD
+    A([Pemeriksaan berkala stok]) --> B[Menu Stock Opname: lihat stok sistem]
+    B --> C[Hitung stok fisik di gudang]
+    C --> D[Tombol Sesuaikan, isi jumlah fisik]
+    D --> E{Bilangan bulat >= 0?}
+    E -- Tidak --> F[Pesan kesalahan] --> D
+    E -- Ya --> G[Stok sistem diganti dengan stok fisik<br/>0 = Habis, lebih dari 0 dan sebelumnya Habis = Tersedia]
+    G --> H[Menu Laporan & Cetak]
+    H --> I{Jenis laporan, sesuai izin user}
+    I --> J[Excel: aset/stok, peminjaman, booking]
+    I --> K[Cetak fisik: pratinjau dengan kolom tanda tangan]
+    I --> L[Log Sirkulasi: masuk, keluar, peminjaman]

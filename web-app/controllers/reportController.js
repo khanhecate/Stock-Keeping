@@ -8,10 +8,26 @@ async function getAssetHistory(req, res) {
             const pool = getPool();
             let sql = `
                 SELECT DATE(a.created_at) AS trans_date, a.barcode_code, a.name AS asset_name,
-                       'Barang Masuk' AS trans_type, a.quantity, IFNULL(l.name, '-') AS location, 'Stok Awal / Registrasi' AS purpose
+                       'Barang Masuk' AS trans_type,
+                       -- Stok awal = stok sekarang + yang sudah keluar + yang masih dipinjam - yang diterima setelahnya
+                       GREATEST(0, a.quantity
+                           + IFNULL((SELECT SUM(o2.quantity) FROM outbounds o2 WHERE o2.asset_id = a.asset_id), 0)
+                           + IFNULL((SELECT SUM(l2.quantity) FROM loans l2 WHERE l2.asset_id = a.asset_id AND l2.status = 'Dipinjam'), 0)
+                           - IFNULL((SELECT SUM(i2.quantity) FROM inbounds i2 WHERE i2.asset_id = a.asset_id), 0)) AS quantity,
+                       IFNULL(l.name, '-') AS location, 'Stok Awal / Registrasi' AS purpose
                 FROM assets a
                 LEFT JOIN locations l ON a.location_id = l.location_id
                 WHERE a.is_deleted = 0
+
+                UNION ALL
+
+                SELECT i.inbound_date AS trans_date, a.barcode_code, a.name AS asset_name,
+                       'Barang Masuk' AS trans_type, i.quantity, IFNULL(l.name, '-') AS location,
+                       CONCAT('Penerimaan', IF(s.name IS NULL, '', CONCAT(' dari ', s.name)), IF(i.doc_number IS NULL, '', CONCAT(' - Dok: ', i.doc_number))) AS purpose
+                FROM inbounds i
+                JOIN assets a ON i.asset_id = a.asset_id
+                LEFT JOIN locations l ON a.location_id = l.location_id
+                LEFT JOIN suppliers s ON i.supplier_id = s.supplier_id
 
                 UNION ALL
 

@@ -1,0 +1,117 @@
+erDiagram
+    departments ||--o{ users : "department_id (lama)"
+    access_roles ||--o{ users : "access_id"
+    departments ||--o{ department_permissions : "department_id"
+    categories ||--o{ assets : "category_id"
+    suppliers ||--o{ assets : "supplier_id"
+    locations ||--o{ assets : "location_id"
+    assets ||--o{ loans : "asset_id"
+    assets ||--o{ inbounds : "asset_id"
+    assets ||--o{ outbounds : "asset_id"
+    suppliers ||--o{ inbounds : "supplier_id"
+    locations ||--o{ outbounds : "location_id"
+    meeting_rooms ||--o{ meeting_bookings : "room_id"
+
+    access_roles {
+        int access_id PK
+        varchar divisi
+        varchar level
+        longtext permissions "JSON kunci modul"
+        tinyint is_deleted
+    }
+    users {
+        int user_id PK
+        varchar username UK
+        varchar password "hash PBKDF2"
+        varchar name
+        int access_id FK
+        varchar divisi
+        varchar level
+        tinyint is_active
+    }
+    categories {
+        int category_id PK
+        varchar name
+        varchar type "ASET / CONSUMABLE"
+    }
+    locations {
+        int location_id PK
+        varchar name
+        text description
+    }
+    suppliers {
+        int supplier_id PK
+        varchar name
+        varchar phone
+        varchar email
+        text address
+    }
+    statuses {
+        int status_id PK
+        varchar name
+        text description
+    }
+    assets {
+        int asset_id PK
+        varchar barcode_code UK
+        varchar name
+        int category_id FK
+        int supplier_id FK
+        int location_id FK
+        varchar status
+        int quantity
+        varchar unit
+    }
+    inbounds {
+        int inbound_id PK
+        int asset_id FK
+        int supplier_id FK
+        int quantity
+        date inbound_date
+        varchar doc_number
+        varchar received_by
+    }
+    outbounds {
+        int outbound_id PK
+        int asset_id FK
+        int location_id FK
+        int quantity
+        date outbound_date
+        text purpose
+    }
+    loans {
+        int loan_id PK
+        int asset_id FK
+        varchar pic_name
+        varchar division
+        int quantity
+        date loan_date
+        date return_date_estimate
+        date actual_return_date
+        varchar status "Dipinjam / Kembali"
+    }
+    meeting_rooms {
+        int room_id PK
+        varchar name
+        varchar description
+    }
+    meeting_bookings {
+        int booking_id PK
+        int room_id FK
+        datetime start_time
+        datetime end_time
+        varchar pic_name
+        varchar division
+        int participants
+        varchar status "Pending / Approved / Rejected"
+    }
+    departments {
+        int department_id PK
+        varchar name UK
+    }
+    department_permissions {
+        int permission_id PK
+        int department_id FK
+        varchar menu_key
+        tinyint can_view
+    }

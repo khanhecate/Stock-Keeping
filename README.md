@@ -21,31 +21,33 @@ Sistem manajemen inventaris dan ruang rapat kantor. Satu database MySQL/MariaDB 
 
 Fitur yang tersedia di Web dan Desktop:
 
-- **Login** dengan username dan password.
+- **Login** dengan username dan password. Password disimpan sebagai hash PBKDF2-SHA256 (format sama di Web dan Desktop).
+- **Hak akses per divisi (policy):** admin mencentang modul yang boleh dipakai tiap divisi. Menu yang tidak dicentang tidak tampil. Di Web, server juga menolak (403) akses ke modul yang tidak dicentang.
+- **Manajemen user:** lihat, tambah, ubah, dan nonaktifkan user; ubah password sendiri.
 - **Master data:** aset/barang, kategori, lokasi penyimpanan, status, supplier, ruang rapat (tambah, ubah, hapus).
 - **Barcode aset otomatis** dengan format `AST-YYYY-XXX`.
+- **Barang masuk (penerimaan)** dari supplier dengan nomor dokumen. Stok bertambah otomatis.
+- **Barang keluar** (barang habis pakai). Stok berkurang otomatis.
 - **Peminjaman aset** dengan pengurangan stok otomatis dan **pengembalian** yang mengembalikan stok.
-- **Barang keluar** (barang habis pakai).
 - **Booking ruang rapat** dengan pengecekan bentrok jadwal.
 - **Stock opname:** penyesuaian stok sistem terhadap stok fisik.
-- **Laporan** ke Excel (`.xlsx`).
+- **Laporan** ke Excel (`.xlsx`) dan log sirkulasi (masuk, keluar, peminjaman).
 
 ## Perbandingan fitur Web vs Desktop
 
-Fitur yang **tidak sama** di dua antarmuka. Daftar ini berdasarkan pembacaan kode (route Express dan controller JavaFX), bukan uji klik manual.
+Fitur yang **tidak sama** di dua antarmuka. Daftar ini berdasarkan pembacaan kode dan pengujian logika, bukan uji klik manual di semua halaman.
 
 ### Hanya ada di Web, belum ada di Desktop
 
 | Fitur | Di Web | Di Desktop |
 |---|---|---|
 | Dashboard statistik | Total aset, total stok, pinjaman aktif, booking hari ini, stok menipis (qty ≤ 2), pinjaman dan booking terbaru, stok per kategori | Hanya halaman sambutan |
-| Manajemen user | Lihat, tambah, ubah, nonaktifkan user | Menu *List User*, *Register User*, *Log User* hanya halaman kosong |
-| Ubah password | Ada | Menu *Ubah Password* hanya halaman kosong |
-| Hak akses per divisi | Tabel `access_roles`, menu yang tampil mengikuti izin divisi | Menu *Permission* kosong. Semua user melihat semua menu, kolom `users.role` tidak dipakai untuk membatasi akses |
 | Persetujuan booking | Status `Pending` lalu `Approved` atau `Rejected` | Booking langsung `Approved` |
 | Akses banyak pengguna | Dibuka dari browser lewat LAN kantor | Satu mesin per instalasi |
 | Mode gelap dan terang | Ada | Tidak ada |
 | Mode demo tanpa database | Memakai data contoh di memori kalau DB mati | Gagal dengan pesan koneksi |
+| Pembatasan akses di sisi server | Setiap endpoint API memeriksa izin | Aplikasi lokal: izin hanya menentukan menu yang tampil |
+| Pembatas percobaan login | 5 kali gagal = dikunci 10 menit | Tidak ada |
 
 ### Hanya ada di Desktop, belum ada di Web
 
@@ -59,7 +61,8 @@ Fitur yang **tidak sama** di dua antarmuka. Daftar ini berdasarkan pembacaan kod
 
 - **Booking `Completed` masih memblokir jadwal di Web.** Pengecekan bentrok di Web hanya mengabaikan status `Rejected`. Booking yang sudah diselesaikan lewat Desktop tetap dianggap bentrok.
 - **Skema `departments` dan `department_permissions`** ada di `schema.sql` tapi tidak dipakai Web maupun Desktop. Hak akses sebenarnya memakai `access_roles`.
-- **Password disimpan polos** di kedua aplikasi (lihat [Catatan keamanan](#catatan-keamanan)).
+- **Menu *Log User* tidak ada di Desktop** karena belum ada tabel pencatat aktivitas pengguna.
+- **Stock opname tidak menyimpan riwayat selisih.** Stok hanya diganti dengan hasil hitung fisik.
 
 ---
 
@@ -159,7 +162,10 @@ GRANT ALL PRIVILEGES ON inventory_db.* TO 'stockkeeping'@'localhost';
 FLUSH PRIVILEGES;
 ```
 
-Kalau database lama kamu sudah ada dari versi sebelumnya, jalankan `web-app/database/migrations/002_unify_access_roles.sql` (MariaDB) untuk menambah tabel `access_roles` dan kolom `users.access_id`, `divisi`, `level` tanpa menghapus data.
+Kalau database lama kamu sudah ada dari versi sebelumnya, jalankan migrasi berurutan tanpa menghapus data:
+
+- `web-app/database/migrations/002_unify_access_roles.sql` (MariaDB): tabel `access_roles` dan kolom `users.access_id`, `divisi`, `level`.
+- `web-app/database/migrations/003_add_inbounds.sql`: tabel `inbounds` (Barang Masuk) dan izin `sub_inbound` untuk divisi yang sudah boleh Barang Keluar.
 
 ### 5. Jalankan Web
 
@@ -209,7 +215,7 @@ Build pertama mengunduh dependensi dan butuh beberapa menit.
 | `staff_ga` | `staff123` | HR & GA |
 | `staff_opr` | `staff123` | Operasional |
 
-Ganti password ini sebelum dipakai di luar uji coba.
+Password di database seed masih teks biasa. Setiap akun otomatis di-hash saat pertama kali login berhasil (di Web maupun Desktop). Ganti password ini sebelum dipakai di luar uji coba.
 
 ### Masalah umum
 
@@ -247,6 +253,7 @@ Ganti password ini sebelum dipakai di luar uji coba.
 | `DB_USER` | `root` | |
 | `DB_PASSWORD` | kosong | |
 | `DB_NAME` | `inventory_db` | |
+| `SESSION_SECRET` | acak sementara | Kunci penanda tangan sesi login. Isi string acak minimal 32 karakter (lihat `.env.example`). Tanpa nilai ini, semua sesi logout setiap server restart |
 | `APP_NAME` | | Nama aplikasi |
 
 `web-app/.env` sudah masuk `.gitignore`. Jangan di-commit.
@@ -263,7 +270,7 @@ Ganti password ini sebelum dipakai di luar uji coba.
 ├── scripts/                     # install-maven.sh, run-desktop.sh (baca DB dari env atau scripts/.env.local)
 ├── web-app/
 │   ├── server.js                # Entry point Web
-│   ├── routes/ controllers/ config/
+│   ├── routes/ controllers/ config/ middleware/   # middleware/auth.js: login, sesi, izin
 │   ├── public/                  # Frontend (HTML, CSS, JS)
 │   └── database/{schema.sql,migrations/}
 └── BERKAS_KKP_DAN_PANDUAN/      # Manual dan presentasi
@@ -273,7 +280,9 @@ Nama package Java (`com.mycompany.inventorymanagement`, `com.inventory`) dan nam
 
 ## Catatan keamanan
 
-- **Password disimpan dan dibandingkan sebagai teks polos** di Web dan Desktop. Sebelum dipakai di produksi, ganti dengan hash (bcrypt di Node, BCrypt atau Argon2 di Java).
-- **API Web tidak meminta login.** Tidak ada sesi, token, atau middleware autentikasi. Siapa pun yang bisa menjangkau port 3000 dapat membaca atau mengubah data lewat `/api/*`, termasuk `/api/users` yang memuat password. Hak akses divisi hanya menyembunyikan menu di tampilan. Karena itu, jangan buka Web ke jaringan yang tidak dipercaya sebelum ada autentikasi di sisi server.
+- **Web:** semua `/api/*` kecuali login dan cek status server wajib login (cookie sesi HttpOnly, berlaku 8 jam). Setiap endpoint memeriksa izin modul divisi pengguna di server, jadi menyembunyikan menu bukan satu-satunya penjagaan. CORS dimatikan karena frontend disajikan dari server yang sama.
+- **Password** di-hash PBKDF2-SHA256 dengan salt acak (210.000 iterasi), format `pbkdf2$iterasi$salt$hash`. Password lama yang masih polos di-hash otomatis saat login berhasil.
+- **Desktop** adalah aplikasi lokal yang terhubung langsung ke database. Izin divisi hanya menentukan menu yang tampil. Siapa pun yang memegang kredensial database tetap bisa membaca data langsung.
+- Sesi dan pembatas login Web disimpan di memori server, jadi menjalankan lebih dari satu proses server belum didukung.
 - Jangan memakai `root` MySQL untuk aplikasi.
-- Jangan membuka port 3000 ke internet tanpa reverse proxy dan HTTPS.
+- Jangan membuka port 3000 ke internet tanpa reverse proxy dan HTTPS (cookie sesi dikirim lewat HTTP biasa di LAN).

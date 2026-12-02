@@ -1,0 +1,11 @@
+flowchart TD
+    A([Barang baru dibeli atau diterima]) --> B{Barang sudah terdaftar di Data Aset?}
+    B -- Belum --> C[Master Data: Data Aset, tambah aset<br/>barcode otomatis AST-TAHUN-NNN, isi stok awal]
+    B -- Sudah --> D[Menu Barang Masuk: Catat Barang Masuk]
+    C --> D2([Stok awal tercatat sebagai Barang Masuk di log])
+    D --> E[Pilih barang, supplier, jumlah, tanggal, no. dokumen]
+    E --> F{Jumlah bilangan bulat >= 1<br/>dan tanggal bukan masa depan?}
+    F -- Tidak --> G[Pesan kesalahan, data tidak disimpan] --> E
+    F -- Ya --> H[Simpan ke tabel inbounds]
+    H --> I[Stok aset bertambah; status Habis kembali Tersedia]
+    I --> J([Tercatat di Log Sirkulasi sebagai Barang Masuk])

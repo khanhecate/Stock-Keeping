@@ -1,0 +1,14 @@
+flowchart TD
+    A([Pengguna membuka aplikasi]) --> B{Punya sesi login valid?}
+    B -- Tidak --> C[Tampil halaman login]
+    C --> D[Isi username dan password]
+    D --> E{Cocok di tabel users dan akun aktif?}
+    E -- Tidak --> F[Pesan: Username atau Password salah<br/>5 kali gagal = dikunci 10 menit] --> C
+    E -- Ya --> G[Server membuat cookie sesi HttpOnly 8 jam]
+    B -- Ya --> H
+    G --> H[Server membaca divisi user lalu izin modul dari access_roles]
+    H --> I[Menu sidebar hanya menampilkan modul yang dicentang]
+    I --> J[Setiap permintaan API diperiksa lagi di server]
+    J --> K{Punya izin modul?}
+    K -- Ya --> L[Proses dijalankan]
+    K -- Tidak --> M[Ditolak 403: tidak memiliki hak akses]

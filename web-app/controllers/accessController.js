@@ -27,6 +27,7 @@ const SYSTEM_MENUS = {
             parentKey: 'menu_transaksi',
             items: [
                 { key: 'sub_loan', label: 'Peminjaman Aset' },
+                { key: 'sub_inbound', label: 'Barang Masuk (Penerimaan)' },
                 { key: 'sub_outbound', label: 'Barang Keluar (Habis Pakai)' },
                 { key: 'sub_booking', label: 'Booking Ruang Rapat' },
                 { key: 'sub_stock_opname', label: 'Stock Opname' }
@@ -56,7 +57,7 @@ const SYSTEM_MENUS = {
 const ALL_PERMISSION_KEYS = [
     'menu_dashboard', 'menu_master', 'menu_transaksi', 'menu_laporan', 'menu_akses',
     'sub_asset', 'sub_category', 'sub_room', 'sub_location', 'sub_status', 'sub_supplier',
-    'sub_loan', 'sub_outbound', 'sub_booking', 'sub_stock_opname',
+    'sub_loan', 'sub_inbound', 'sub_outbound', 'sub_booking', 'sub_stock_opname',
     'sub_report_history', 'sub_report_loan', 'sub_report_booking',
     'sub_user_list', 'sub_access_list'
 ];
@@ -77,7 +78,7 @@ let mockAccessRoles = [
         permissions: [
             'menu_dashboard', 'menu_master', 'menu_transaksi', 'menu_laporan',
             'sub_asset', 'sub_category', 'sub_room', 'sub_location', 'sub_status', 'sub_supplier',
-            'sub_loan', 'sub_outbound', 'sub_booking', 'sub_stock_opname',
+            'sub_loan', 'sub_inbound', 'sub_outbound', 'sub_booking', 'sub_stock_opname',
             'sub_report_history', 'sub_report_loan', 'sub_report_booking'
         ],
         is_deleted: 0
