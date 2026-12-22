@@ -1,6 +1,6 @@
 /**
  * Main Web Application Logic
- * Sistem Inventaris & Ruangan Kantor
+ * Sistem Inventaris PT Nusantara Pratama Baja
  */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -8,6 +8,20 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 let currentUser = null;
+
+/** Tanggal hari ini (YYYY-MM-DD) menurut WIB. */
+function todayWIB() {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+/** Isi input tanggal dengan hari ini (WIB) dan cegah memilih tanggal di masa depan. */
+function setDateToday(inputId) {
+    const input = document.getElementById(inputId);
+    const today = todayWIB();
+    input.max = today;
+    input.value = today;
+}
+
 let currentView = 'dashboard';
 let appBooted = false;
 
@@ -17,7 +31,7 @@ async function initApp() {
     checkDbStatus();
 
     // Sesi login disimpan server di cookie HttpOnly; tanya server siapa yang sedang login
-    const res = await API.get('/auth/me');
+    const [res] = await Promise.all([API.get('/auth/me'), refreshSettings()]);
     if (res.success && res.user) {
         startSession(res.user);
     } else {
@@ -26,7 +40,7 @@ async function initApp() {
 }
 
 /* ==========================================================================
-   AUTHENTICATION & SESSION & PERMISSIONS (SYNOLOGY NAS GROUP RBAC)
+   AUTHENTICATION & SESSION & PERMISSIONS
    ========================================================================== */
 
 const ALL_PERMISSION_KEYS = [
@@ -128,6 +142,10 @@ function applyUserPermissions(permissions) {
 function applyReportPermissions() {
     document.querySelectorAll('[data-report-perm]').forEach(el => {
         el.hidden = !hasPermission(el.getAttribute('data-report-perm'));
+    });
+    // Tombol pintasan ke modul lain
+    document.querySelectorAll('[data-need]').forEach(el => {
+        el.hidden = !hasPermission(el.getAttribute('data-need'));
     });
 }
 
@@ -253,7 +271,9 @@ function loadView(viewName) {
 
     const titles = {
         'dashboard': ['Dashboard Utama', 'Ringkasan operasional dan status inventaris terkini'],
-        'assets': ['Data Aset & Barang', 'Kelola data inventaris, spesifikasi, dan barcode aset'],
+        'assets': ['Data Barang', 'Kelola stok, spesifikasi, dan barcode barang'],
+        'settings': ['Pengaturan Aplikasi', 'Identitas perusahaan, ikon, dan aturan yang berlaku untuk semua pengguna'],
+        'modules': ['Pengaturan Modul', 'Nyalakan atau matikan modul untuk semua pengguna'],
         'categories': ['Kategori Barang', 'Kelompokkan barang berdasarkan jenis dan tipe aset/habis pakai'],
         'rooms': ['Ruang Pertemuan / Rapat', 'Daftar ruangan rapat yang tersedia untuk reservasi kantor'],
         'locations': ['Lokasi Penyimpanan', 'Daftar gedung, lantai, dan ruang penyimpanan inventaris'],
@@ -261,12 +281,12 @@ function loadView(viewName) {
         'suppliers': ['Data Supplier / Vendor', 'Daftar penyedia barang dan kontak vendor resmi'],
         'loans': ['Peminjaman Barang', 'Pencatatan sirkulasi peminjaman dan pengembalian aset'],
         'inbounds': ['Barang Masuk (Inbound)', 'Pencatatan penerimaan barang dari supplier dan penambahan stok'],
-        'outbounds': ['Barang Keluar (Outbound)', 'Pencatatan pengeluaran barang habis pakai atau mutasi'],
+        'outbounds': ['Barang Keluar (Outbound)', 'Pencatatan pengiriman ke pelanggan dan pemakaian internal'],
         'bookings': ['Booking Ruangan Rapat', 'Jadwal pemesanan ruangan dan pencegahan tabrakan jam'],
         'stock-opname': ['Stock Opname', 'Audit berkala komparasi stok fisik riil dengan sistem'],
         'reports': ['Laporan & Cetak Dokumen', 'Pusat ekspor Excel dan cetak fisik dokumen resmi'],
-        'users': ['Manajemen Pengguna & Divisi', 'Kelola data pengguna dan penugasan divisi / grup hak akses (Synology NAS RBAC)'],
-        'access': ['List Akses & Hak Akses Divisi', 'Atur hak akses menu & submenu berdasarkan divisi kerja kantor']
+        'users': ['Manajemen Pengguna & Divisi', 'Kelola data pengguna dan penugasan divisi / grup hak akses'],
+        'access': ['List Akses & Hak Akses Divisi', 'Atur hak akses menu & submenu berdasarkan divisi kerja']
     };
 
     if (titles[viewName]) {
@@ -291,6 +311,8 @@ function loadView(viewName) {
         case 'reports': loadReportsData(); break;
         case 'users': loadUsersData(); break;
         case 'access': loadAccessData(); break;
+        case 'modules': loadModulesData(); break;
+        case 'settings': loadSettingsForm(); break;
     }
 }
 
@@ -310,6 +332,11 @@ async function loadDashboardData() {
     document.getElementById('statActiveLoans').textContent = stats.activeLoans || 0;
     document.getElementById('statTodayBookings').textContent = stats.todayBookings || 0;
     document.getElementById('statLowStock').textContent = stats.lowStock || 0;
+
+    // Bagian peminjaman/booking hanya tampil bila modulnya aktif dan boleh dilihat user
+    document.getElementById('cardActiveLoans').hidden = document.getElementById('cardRecentLoans').hidden = !recentLoans;
+    document.getElementById('cardTodayBookings').hidden = document.getElementById('cardAgenda').hidden = !upcomingBookings;
+    document.getElementById('dashGrid').style.gridTemplateColumns = recentLoans ? '2fr 1fr' : '1fr';
 
     // Category breakdown list
     const catContainer = document.getElementById('dashCategoryList');
@@ -338,7 +365,7 @@ async function loadDashboardData() {
             loanTableBody.innerHTML = recentLoans.map(l => `
                 <tr>
                     <td><strong>${escapeHtml(l.pic_name)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(l.division)}</small></td>
-                    <td><span class="barcode-badge">${escapeHtml(l.barcode_code)}</span> ${escapeHtml(l.asset_name)}</td>
+                    <td>${barcodeBadge(l.barcode_code)} ${escapeHtml(l.asset_name)}</td>
                     <td>${l.loan_date}</td>
                     <td>${getStatusBadge(l.status)}</td>
                 </tr>
@@ -395,7 +422,7 @@ function renderAssetsTable(items) {
                 <td colspan="8">
                     <div class="empty-state">
                         <h4>Tidak ada data aset ditemukan</h4>
-                        <p>Klik tombol "Tambah Aset Baru" untuk mendaftarkan barang baru.</p>
+                        <p>Klik tombol "Tambah Barang Baru" untuk mendaftarkan barang baru.</p>
                     </div>
                 </td>
             </tr>
@@ -406,7 +433,7 @@ function renderAssetsTable(items) {
     tbody.innerHTML = items.map((a, idx) => `
         <tr>
             <td>${idx + 1}</td>
-            <td><span class="barcode-badge">${escapeHtml(a.barcode_code || '-')}</span></td>
+            <td>${barcodeBadge(a.barcode_code)}</td>
             <td>
                 <strong>${escapeHtml(a.name)}</strong>
                 ${a.specification ? `<br><small style="color:var(--text-muted); font-size:11.5px;">${escapeHtml(a.specification)}</small>` : ''}
@@ -426,7 +453,8 @@ function renderAssetsTable(items) {
 async function openAddAssetModal() {
     document.getElementById('assetForm').reset();
     document.getElementById('assetId').value = '';
-    document.getElementById('assetModalTitle').textContent = 'Tambah Aset / Barang Baru';
+    document.getElementById('assetModalTitle').textContent = 'Tambah Barang Baru';
+    document.getElementById('assetBarcode').readOnly = false;
 
     // Populate Category, Supplier, Location options
     await populateAssetDropdowns();
@@ -446,14 +474,15 @@ async function openEditAssetModal(id) {
 
     await populateAssetDropdowns();
 
-    document.getElementById('assetModalTitle').textContent = 'Ubah Data Aset';
+    document.getElementById('assetModalTitle').textContent = 'Ubah Data Barang';
     document.getElementById('assetId').value = asset.asset_id;
     document.getElementById('assetBarcode').value = asset.barcode_code || '';
+    document.getElementById('assetBarcode').readOnly = true; // barcode tetap, sudah tercetak di label barang
     document.getElementById('assetName').value = asset.name || '';
     document.getElementById('assetCategory').value = asset.category_id || '';
     document.getElementById('assetSupplier').value = asset.supplier_id || '';
     document.getElementById('assetLocation').value = asset.location_id || '';
-    document.getElementById('assetQty').value = asset.quantity || 1;
+    document.getElementById('assetQty').value = asset.quantity ?? 1;
     document.getElementById('assetUnit').value = asset.unit || 'pcs';
     document.getElementById('assetStatus').value = asset.status || 'Tersedia';
     document.getElementById('assetSpec').value = asset.specification || '';
@@ -472,7 +501,7 @@ async function populateAssetDropdowns() {
     const catSelect = document.getElementById('assetCategory');
     if (catSelect && cats.data) {
         catSelect.innerHTML = '<option value="">-- Pilih Kategori --</option>' +
-            cats.data.map(c => `<option value="${c.category_id}">${escapeHtml(c.name)} (${c.type})</option>`).join('');
+            cats.data.map(c => `<option value="${c.category_id}">${escapeHtml(c.name)} (${escapeHtml(CATEGORY_TYPES[c.type]?.label || c.type)})</option>`).join('');
     }
 
     const supSelect = document.getElementById('assetSupplier');
@@ -540,6 +569,14 @@ async function confirmDeleteAsset(id, name) {
    3. MASTER CATEGORIES
    ========================================================================== */
 
+// "ATK" adalah sebutan versi Desktop untuk barang habis pakai
+const CATEGORY_TYPES = {
+    DAGANGAN: { label: 'Barang Dagangan', badge: 'badge-success' },
+    ASET: { label: 'Aset', badge: 'badge-info' },
+    CONSUMABLE: { label: 'Habis Pakai', badge: 'badge-warning' },
+    ATK: { label: 'Habis Pakai', badge: 'badge-warning' }
+};
+
 let categoriesList = [];
 
 async function loadCategoriesData() {
@@ -554,7 +591,7 @@ async function loadCategoriesData() {
         <tr>
             <td>${i + 1}</td>
             <td><strong>${escapeHtml(c.name)}</strong></td>
-            <td><span class="badge ${c.type === 'ASET' ? 'badge-info' : 'badge-warning'}">${c.type}</span></td>
+            <td><span class="badge ${CATEGORY_TYPES[c.type]?.badge || 'badge-warning'}">${escapeHtml(CATEGORY_TYPES[c.type]?.label || c.type)}</span></td>
             <td>
                 <button class="btn btn-secondary btn-sm" onclick="openEditCategoryModal(${c.category_id})">${icon('pencil')} Edit</button>
                 <button class="btn btn-danger btn-sm" onclick="deleteCategory(${c.category_id})" title="Hapus" aria-label="Hapus">${icon('trash-2')}</button>
@@ -576,7 +613,7 @@ function openEditCategoryModal(id) {
     document.getElementById('categoryModalTitle').textContent = 'Edit Kategori';
     document.getElementById('categoryId').value = cat.category_id;
     document.getElementById('categoryName').value = cat.name;
-    document.getElementById('categoryType').value = cat.type;
+    document.getElementById('categoryType').value = cat.type === 'ATK' ? 'CONSUMABLE' : cat.type;
     openModal('categoryModal');
 }
 
@@ -697,6 +734,7 @@ async function loadLocationsData() {
         <tr>
             <td>${i + 1}</td>
             <td><strong>${escapeHtml(l.name)}</strong></td>
+            <td>${l.address ? escapeHtml(l.address) : '<span style="color:var(--text-secondary);">Belum diisi</span>'}</td>
             <td>${escapeHtml(l.description || '-')}</td>
             <td>
                 <button class="btn btn-secondary btn-sm" onclick="openEditLocationModal(${l.location_id})">${icon('pencil')} Edit</button>
@@ -720,6 +758,7 @@ function openEditLocationModal(id) {
     document.getElementById('locationId').value = l.location_id;
     document.getElementById('locationName').value = l.name;
     document.getElementById('locationDesc').value = l.description || '';
+    document.getElementById('locationAddress').value = l.address || '';
     openModal('locationModal');
 }
 
@@ -728,7 +767,8 @@ async function handleLocationSubmit(e) {
     const id = document.getElementById('locationId').value;
     const payload = {
         name: document.getElementById('locationName').value,
-        description: document.getElementById('locationDesc').value
+        description: document.getElementById('locationDesc').value,
+        address: document.getElementById('locationAddress').value
     };
     const res = id ? await API.put(`/locations/${id}`, payload) : await API.post('/locations', payload);
     if (res.success) {
@@ -920,7 +960,7 @@ async function loadLoansData() {
                 <small style="color:var(--text-muted);">${escapeHtml(l.division)}</small>
             </td>
             <td>
-                <span class="barcode-badge">${escapeHtml(l.barcode_code)}</span><br>
+                ${barcodeBadge(l.barcode_code)}<br>
                 ${escapeHtml(l.asset_name)}
             </td>
             <td><strong>${l.quantity}</strong></td>
@@ -943,7 +983,7 @@ async function loadLoansData() {
 
 async function openAddLoanModal() {
     document.getElementById('loanForm').reset();
-    document.getElementById('loanDate').value = new Date().toISOString().split('T')[0];
+    setDateToday('loanDate');
 
     // Populate Available Assets dropdown
     const res = await API.get('/assets/available-for-loan');
@@ -996,6 +1036,89 @@ async function returnLoanItem(loanId) {
 }
 
 /* ==========================================================================
+   DAFTAR BARANG DI FORM (dipakai Barang Masuk dan Barang Keluar)
+   ========================================================================== */
+const itemRowStock = {}; // pilihan barang per wadah
+let itemRowSeq = 0;
+
+function resetItemRows(listId, assets) {
+    itemRowStock[listId] = [...assets].sort((a, b) => a.name.localeCompare(b.name, 'id'));
+    document.getElementById(listId).innerHTML = '';
+    addItemRow(listId);
+}
+
+function addItemRow(listId, focus = false) {
+    const n = ++itemRowSeq;
+    const row = document.createElement('div');
+    row.className = 'ship-item';
+    row.innerHTML = `
+        <div class="form-group"><label for="item-asset-${n}">Barang *</label>
+            <select id="item-asset-${n}" class="form-control" data-field="asset" required>
+                <option value="">-- Pilih Barang --</option>
+                ${itemRowStock[listId].map(a => `<option value="${a.asset_id}">[${escapeHtml(a.barcode_code || '-')}] ${escapeHtml(a.name)} (Stok: ${a.quantity} ${escapeHtml(a.unit || 'pcs')})</option>`).join('')}
+            </select></div>
+        <div class="form-group"><label for="item-qty-${n}">Jumlah *</label>
+            <input type="number" id="item-qty-${n}" class="form-control" data-field="qty" min="1" step="1" value="1" required></div>
+        <div class="form-group"><label for="item-note-${n}">Keterangan</label>
+            <input type="text" id="item-note-${n}" class="form-control" data-field="note" maxlength="255"></div>
+        <button type="button" class="btn btn-danger btn-sm ship-remove" aria-label="Hapus barang ini" title="Hapus">${icon('trash-2')}</button>`;
+    row.querySelector('.ship-remove').addEventListener('click', () => { row.remove(); syncItemRows(listId); });
+    row.querySelector('[data-field="asset"]').addEventListener('change', () => syncItemRows(listId));
+    document.getElementById(listId).append(row);
+    syncItemRows(listId);
+    if (focus) row.querySelector('select').focus();
+}
+
+/** Cegah barang yang sama dipilih dua kali; untuk barang keluar, batasi jumlah sesuai stok. */
+function syncItemRows(listId) {
+    const rows = [...document.querySelectorAll(`#${listId} .ship-item`)];
+    const chosen = rows.map(r => r.querySelector('[data-field="asset"]').value);
+    rows.forEach((r, i) => {
+        r.querySelectorAll('option').forEach(o => { o.disabled = o.value !== '' && o.value !== chosen[i] && chosen.includes(o.value); });
+        const item = itemRowStock[listId].find(a => String(a.asset_id) === chosen[i]);
+        const qty = r.querySelector('[data-field="qty"]');
+        if (item && listId === 'outboundItems') qty.max = item.quantity;
+        else qty.removeAttribute('max');
+        r.querySelector('.ship-remove').disabled = rows.length === 1;
+    });
+}
+
+function readItemRows(listId) {
+    return [...document.querySelectorAll(`#${listId} .ship-item`)].map(r => ({
+        asset_id: r.querySelector('[data-field="asset"]').value,
+        quantity: r.querySelector('[data-field="qty"]').value,
+        note: r.querySelector('[data-field="note"]').value
+    }));
+}
+
+/** Tombol hapus riwayat, khusus admin (server juga memeriksanya). */
+function deleteTransactionButton(type, id) {
+    if (!hasPermission('admin_modules')) return '';
+    return `<button class="btn btn-danger btn-sm" onclick="deleteTransaction('${type}', ${id})">${icon('trash-2')} Hapus</button>`;
+}
+
+async function deleteTransaction(type, id) {
+    const inbound = type === 'inbounds';
+    const rows = inbound ? inboundsList : outboundsList;
+    const idKey = inbound ? 'inbound_id' : 'outbound_id';
+    const items = inbound
+        ? rows.filter(o => o[idKey] === id || (o.batch_id && o.batch_id === rows.find(x => x[idKey] === id)?.batch_id))
+        : groupOutbounds(rows).find(g => g.outbound_id === id)?.items || [];
+    const list = items.map(o => `- ${o.asset_name}: stok ${inbound ? '-' : '+'}${o.quantity} ${o.unit || ''}`).join('\n');
+    if (!confirm(`Hapus catatan barang ${inbound ? 'masuk' : 'keluar'} ini? Stoknya akan dikembalikan:\n\n${list}\n\nCatatan yang dihapus tidak bisa dipulihkan.`)) return;
+
+    const res = await API.delete(`/${type}/${id}`);
+    showToast(res.message, res.success ? 'success' : 'error');
+    if (inbound) loadInboundsData();
+    else loadOutboundsData();
+}
+
+/** Daftar barang di tabel riwayat. */
+function itemListHtml(items, sign) {
+    return `<ul class="ship-list">${items.map(o => `<li>${barcodeBadge(o.barcode_code)} ${escapeHtml(o.asset_name)} <strong>${sign}${o.quantity} ${escapeHtml(o.unit || '')}</strong>${o.note ? `<br><small style="color:var(--text-secondary);">${escapeHtml(o.note)}</small>` : ''}</li>`).join('')}</ul>`;
+}
+
+/* ==========================================================================
    6b. TRANSAKSI: BARANG MASUK (INBOUND)
    ========================================================================== */
 
@@ -1014,58 +1137,56 @@ async function loadInboundsData() {
         return;
     }
 
-    tbody.innerHTML = inboundsList.map((o, i) => `
+    // Catatan lama tanpa batch tampil satu baris per barang
+    const groups = new Map();
+    inboundsList.forEach(o => {
+        const key = o.batch_id ? `b${o.batch_id}` : `i${o.inbound_id}`;
+        if (!groups.has(key)) groups.set(key, { ...o, items: [] });
+        groups.get(key).items.push(o);
+    });
+
+    tbody.innerHTML = [...groups.values()].map((g, i) => `
         <tr>
             <td>${i + 1}</td>
-            <td>
-                <span class="barcode-badge">${escapeHtml(o.barcode_code)}</span><br>
-                <strong>${escapeHtml(o.asset_name)}</strong>
-            </td>
-            <td><strong>+${o.quantity}</strong></td>
-            <td>${escapeHtml(o.supplier_name || '-')}</td>
-            <td>${o.inbound_date}</td>
-            <td>${escapeHtml(o.doc_number || '-')}</td>
-            <td><small>${escapeHtml(o.notes || '-')}${o.received_by ? ` <em>(oleh ${escapeHtml(o.received_by)})</em>` : ''}</small></td>
+            <td style="white-space:nowrap;">${g.inbound_date}</td>
+            <td>${escapeHtml(g.doc_number || '-')}</td>
+            <td>${escapeHtml(g.supplier_name || '-')}</td>
+            <td>${itemListHtml(g.items.map(o => ({ ...o, note: o.notes })), '+')}</td>
+            <td>${escapeHtml(g.received_by || '-')}</td>
+            <td>${deleteTransactionButton('inbounds', g.inbound_id)}</td>
         </tr>
     `).join('');
 }
 
 async function openAddInboundModal() {
-    document.getElementById('inboundForm').reset();
-    document.getElementById('inboundDate').value = new Date().toISOString().split('T')[0];
-
     const [assetsRes, suppRes] = await Promise.all([
         API.get('/assets'),
         API.get('/suppliers')
     ]);
+    if (!assetsRes.success || !suppRes.success) return;
 
-    const assetSelect = document.getElementById('inboundAsset');
-    if (assetSelect && assetsRes.data) {
-        assetSelect.innerHTML = '<option value="">-- Pilih Barang --</option>' +
-            assetsRes.data.map(a => `<option value="${a.asset_id}">[${a.barcode_code}] ${escapeHtml(a.name)} (Stok: ${a.quantity})</option>`).join('');
-    }
-
-    const suppSelect = document.getElementById('inboundSupplier');
-    if (suppSelect && suppRes.data) {
-        suppSelect.innerHTML = '<option value="">-- Tanpa Supplier --</option>' +
-            suppRes.data.map(s => `<option value="${s.supplier_id}">${escapeHtml(s.name)}</option>`).join('');
-    }
-
+    document.getElementById('inboundForm').reset();
+    setDateToday('inboundDate');
+    document.getElementById('inboundSupplier').innerHTML = '<option value="">-- Tanpa Supplier --</option>' +
+        suppRes.data.map(s => `<option value="${s.supplier_id}">${escapeHtml(s.name)}</option>`).join('');
+    resetItemRows('inboundItems', assetsRes.data);
     openModal('inboundModal');
 }
 
 async function handleInboundSubmit(e) {
     e.preventDefault();
+    const btn = document.getElementById('btnSaveInbound');
+    if (btn.disabled) return; // masih menyimpan
     const payload = {
-        asset_id: document.getElementById('inboundAsset').value,
-        supplier_id: document.getElementById('inboundSupplier').value,
-        quantity: document.getElementById('inboundQty').value,
         inbound_date: document.getElementById('inboundDate').value,
-        doc_number: document.getElementById('inboundDoc').value.trim(),
-        notes: document.getElementById('inboundNotes').value.trim()
+        doc_number: document.getElementById('inboundDoc').value,
+        supplier_id: document.getElementById('inboundSupplier').value,
+        items: readItemRows('inboundItems')
     };
 
+    btn.disabled = true;
     const res = await API.post('/inbounds', payload);
+    btn.disabled = false;
     if (res.success) {
         showToast(res.message, 'success');
         closeModal('inboundModal');
@@ -1081,6 +1202,20 @@ async function handleInboundSubmit(e) {
 
 let outboundsList = [];
 
+/** Gabungkan baris menjadi pengiriman. Catatan lama tanpa batch digabung lewat nomor surat jalan + pelanggan. */
+function groupOutbounds(rows) {
+    const groups = new Map();
+    rows.forEach(o => {
+        const key = o.batch_id ? `b${o.batch_id}`
+            : o.delivery_number && o.customer_name ? `n${o.delivery_number}|${o.customer_name}`.toLowerCase() : `o${o.outbound_id}`;
+        if (!groups.has(key)) groups.set(key, { ...o, items: [] });
+        groups.get(key).items.push(o);
+    });
+    return [...groups.values()];
+}
+
+const outboundTarget = o => o.customer_name || o.location_name || o.destination || '-';
+
 async function loadOutboundsData() {
     const res = await API.get('/outbounds');
     if (!res.success) return;
@@ -1090,62 +1225,122 @@ async function loadOutboundsData() {
     if (!tbody) return;
 
     if (outboundsList.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:30px;">Belum ada riwayat pengeluaran barang.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:30px;">Belum ada riwayat pengeluaran barang.</td></tr>';
         return;
     }
 
-    tbody.innerHTML = outboundsList.map((o, i) => `
+    const small = text => (text ? `<br><small style="color:var(--text-secondary);">${escapeHtml(text)}</small>` : '');
+    tbody.innerHTML = groupOutbounds(outboundsList).map((g, i) => `
         <tr>
             <td>${i + 1}</td>
+            <td style="white-space:nowrap;">${g.outbound_date}</td>
+            <td>${escapeHtml(g.delivery_number || '-')}</td>
+            <td>${escapeHtml(g.origin_name || COMPANY.name)}${small(g.origin_name ? g.origin_address : '')}</td>
+            <td><strong>${escapeHtml(outboundTarget(g))}</strong>${small(g.destination !== outboundTarget(g) ? g.destination : '')}</td>
             <td>
-                <span class="barcode-badge">${escapeHtml(o.barcode_code)}</span><br>
-                <strong>${escapeHtml(o.asset_name)}</strong>
+                ${itemListHtml(g.items.map(o => ({ ...o, note: o.purpose })), 'x ')}
             </td>
-            <td><strong>${o.quantity}</strong></td>
-            <td>${escapeHtml(o.location_name)}</td>
-            <td>${o.outbound_date}</td>
-            <td>${escapeHtml(o.purpose || '-')}</td>
+            <td><button class="btn btn-secondary btn-sm" onclick="openPrintPreviewModal('delivery', { outbound_id: ${g.outbound_id} })">${icon('printer')} Surat Jalan</button> ${deleteTransactionButton('outbounds', g.outbound_id)}</td>
         </tr>
     `).join('');
 }
 
-async function openAddOutboundModal() {
-    document.getElementById('outboundForm').reset();
-    document.getElementById('outboundDate').value = new Date().toISOString().split('T')[0];
+let savedDestinations = []; // [{ customer_name, destination }], terbaru dulu
 
-    const [assetsRes, locsRes] = await Promise.all([
+/** Saran pelanggan dan alamat dari pengiriman sebelumnya. */
+function initOutboundCombos() {
+    const customer = document.getElementById('outboundCustomer');
+    const destination = document.getElementById('outboundDestination');
+    const same = name => (name || '').toLowerCase() === customer.value.trim().toLowerCase();
+    const unique = list => [...new Map(list.map(o => [o.value.toLowerCase(), o])).values()];
+
+    attachCombobox(customer, {
+        noun: 'pelanggan',
+        newLabel: text => `Pelanggan baru: "${text}"`,
+        options: () => unique(savedDestinations.filter(d => d.customer_name).map(d => ({ value: d.customer_name }))),
+        onChoose: () => {
+            const last = savedDestinations.find(d => d.destination && same(d.customer_name));
+            if (last && !destination.value.trim()) destination.value = last.destination;
+        }
+    });
+    attachCombobox(destination, {
+        noun: 'alamat',
+        newLabel: text => `Alamat baru: "${text}"`,
+        // Alamat milik pelanggan yang sedang diisi tampil paling atas
+        options: () => {
+            if (sendToLocation()) return [];
+            const list = savedDestinations.filter(d => d.destination).map(d => ({ value: d.destination, hint: d.customer_name, mine: same(d.customer_name) }));
+            return unique([...list.filter(d => !d.mine), ...list.filter(d => d.mine)]).sort((x, y) => y.mine - x.mine);
+        }
+    });
+}
+
+let outboundLocations = [];
+
+const sendToLocation = () => document.querySelector('[name="sendTo"]:checked').value === 'location';
+
+async function openAddOutboundModal() {
+    const [assetsRes, destRes, locsRes] = await Promise.all([
         API.get('/assets'),
+        API.get('/outbounds/destinations'),
         API.get('/locations')
     ]);
+    if (!assetsRes.success || !locsRes.success) return;
+    savedDestinations = destRes.data || [];
+    outboundLocations = locsRes.data;
 
-    const assetSelect = document.getElementById('outboundAsset');
-    if (assetSelect && assetsRes.data) {
-        assetSelect.innerHTML = '<option value="">-- Pilih Barang --</option>' +
-            assetsRes.data
-                .filter(a => a.quantity > 0)
-                .map(a => `<option value="${a.asset_id}">[${a.barcode_code}] ${escapeHtml(a.name)} (Stok: ${a.quantity})</option>`).join('');
-    }
-
-    const locSelect = document.getElementById('outboundLocation');
-    if (locSelect && locsRes.data) {
-        locSelect.innerHTML = '<option value="">-- Pilih Lokasi Tujuan --</option>' +
-            locsRes.data.map(l => `<option value="${l.location_id}">${escapeHtml(l.name)}</option>`).join('');
-    }
-
+    document.getElementById('outboundForm').reset();
+    // Barang keluar boleh dijadwalkan, tapi tidak boleh mundur
+    const outboundDate = document.getElementById('outboundDate');
+    outboundDate.min = outboundDate.value = todayWIB();
+    const options = outboundLocations.map(l => `<option value="${l.location_id}">${escapeHtml(l.name)}</option>`).join('');
+    document.getElementById('outboundOrigin').innerHTML = `<option value="">Kantor ${escapeHtml(COMPANY.name)}</option>${options}`;
+    document.getElementById('outboundLocation').innerHTML = `<option value="">-- Pilih Gudang --</option>${options}`;
+    resetItemRows('outboundItems', assetsRes.data.filter(a => a.quantity > 0));
+    syncOutboundOrigin();
+    syncOutboundTarget();
     openModal('outboundModal');
+}
+
+function syncOutboundOrigin() {
+    const id = document.getElementById('outboundOrigin').value;
+    const loc = outboundLocations.find(l => String(l.location_id) === id);
+    document.getElementById('outboundOriginAddress').textContent = !id ? COMPANY.address
+        : loc?.address || 'Alamat gudang ini belum diisi. Lengkapi di menu Lokasi Penyimpanan.';
+}
+
+/** Tampilkan isian sesuai tujuan: pelanggan atau gudang sendiri. */
+function syncOutboundTarget() {
+    const toLocation = sendToLocation();
+    document.getElementById('outboundCustomerGroup').hidden = toLocation;
+    document.getElementById('outboundLocationGroup').hidden = !toLocation;
+    document.getElementById('outboundCustomer').required = !toLocation;
+    document.getElementById('outboundLocation').required = toLocation;
+}
+
+function fillLocationAddress() {
+    const loc = outboundLocations.find(l => String(l.location_id) === document.getElementById('outboundLocation').value);
+    document.getElementById('outboundDestination').value = loc?.address || '';
 }
 
 async function handleOutboundSubmit(e) {
     e.preventDefault();
+    const btn = document.getElementById('btnSaveOutbound');
+    if (btn.disabled) return; // masih menyimpan
     const payload = {
-        asset_id: document.getElementById('outboundAsset').value,
-        location_id: document.getElementById('outboundLocation').value,
-        quantity: document.getElementById('outboundQty').value,
         outbound_date: document.getElementById('outboundDate').value,
-        purpose: document.getElementById('outboundPurpose').value
+        delivery_number: document.getElementById('outboundDelivery').value,
+        origin_location_id: document.getElementById('outboundOrigin').value,
+        send_to: sendToLocation() ? 'location' : 'customer',
+        customer_name: document.getElementById('outboundCustomer').value,
+        location_id: document.getElementById('outboundLocation').value,
+        destination: document.getElementById('outboundDestination').value,
+        items: readItemRows('outboundItems')
     };
 
+    btn.disabled = true;
     const res = await API.post('/outbounds', payload);
+    btn.disabled = false;
     if (res.success) {
         showToast(res.message, 'success');
         closeModal('outboundModal');
@@ -1293,7 +1488,7 @@ async function loadStockOpnameData() {
     tbody.innerHTML = stockOpnameList.map((s, i) => `
         <tr>
             <td>${i + 1}</td>
-            <td><span class="barcode-badge">${escapeHtml(s.barcode_code)}</span></td>
+            <td>${barcodeBadge(s.barcode_code)}</td>
             <td><strong>${escapeHtml(s.name)}</strong></td>
             <td><span class="badge ${s.category_type === 'ASET' ? 'badge-info' : 'badge-warning'}">${escapeHtml(s.category_name)}</span></td>
             <td><strong>${s.quantity}</strong> ${escapeHtml(s.unit || 'pcs')}</td>
@@ -1345,16 +1540,6 @@ async function handleStockOpnameSubmit(e) {
 let reportHistoryList = [];
 
 async function loadReportsData() {
-    // Data untuk pratinjau cetak (hanya yang boleh diakses user ini)
-    if (hasPermission('sub_report_loan')) {
-        const l = await API.get('/loans');
-        if (l.success) loansList = l.data || [];
-    }
-    if (hasPermission('sub_report_booking')) {
-        const b = await API.get('/bookings');
-        if (b.success) bookingsList = b.data || [];
-    }
-
     if (!hasPermission('sub_report_history')) return;
     const res = await API.get('/reports/history');
     if (!res.success) return;
@@ -1367,7 +1552,7 @@ async function loadReportsData() {
         <tr>
             <td>${i + 1}</td>
             <td>${r.trans_date}</td>
-            <td><span class="barcode-badge">${escapeHtml(r.barcode_code || '-')}</span></td>
+            <td>${barcodeBadge(r.barcode_code)}</td>
             <td><strong>${escapeHtml(r.asset_name)}</strong></td>
             <td><span class="badge ${r.trans_type.includes('Masuk') ? 'badge-success' : (r.trans_type.includes('Keluar') ? 'badge-danger' : 'badge-warning')}">${escapeHtml(r.trans_type)}</span></td>
             <td><strong>${r.quantity}</strong></td>
@@ -1381,136 +1566,163 @@ function triggerExcelExport(type) {
     window.open(`/api/reports/export?type=${type}`, '_blank');
 }
 
-function openPrintPreviewModal(reportType) {
-    const container = document.getElementById('printPaperContent');
-    const today = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+let previewEndpoint = ''; // PDF yang diunduh dari jendela pratinjau
 
-    let title = 'LAPORAN REKAPITULASI ASET DAN MUTASI INVENTARIS';
-    let tableHtml = '';
-
-    if (reportType === 'loans') {
-        title = 'LAPORAN REKAPITULASI PEMINJAMAN ASET KANTOR';
-        tableHtml = `
-            <table class="print-table">
-                <thead>
-                    <tr>
-                        <th>No</th>
-                        <th>PIC Peminjam</th>
-                        <th>Divisi</th>
-                        <th>Barcode & Aset</th>
-                        <th>Qty</th>
-                        <th>Tgl Pinjam</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${loansList.map((l, i) => `
-                        <tr>
-                            <td>${i + 1}</td>
-                            <td>${escapeHtml(l.pic_name)}</td>
-                            <td>${escapeHtml(l.division)}</td>
-                            <td>[${escapeHtml(l.barcode_code)}] ${escapeHtml(l.asset_name)}</td>
-                            <td>${l.quantity}</td>
-                            <td>${l.loan_date}</td>
-                            <td>${l.status}</td>
-                        </tr>
-                    `).join('')}
-                </tbody>
-            </table>
-        `;
-    } else if (reportType === 'bookings') {
-        title = 'LAPORAN REKAPITULASI PENGGUNAAN RUANG RAPAT';
-        tableHtml = `
-            <table class="print-table">
-                <thead>
-                    <tr>
-                        <th>No</th>
-                        <th>Nama Ruangan</th>
-                        <th>Waktu Pelaksanaan</th>
-                        <th>PIC & Divisi</th>
-                        <th>Peserta</th>
-                        <th>Keperluan</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${bookingsList.map((b, i) => `
-                        <tr>
-                            <td>${i + 1}</td>
-                            <td>${escapeHtml(b.room_name)}</td>
-                            <td>${b.start_time} s/d ${b.end_time}</td>
-                            <td>${escapeHtml(b.pic_name)} (${escapeHtml(b.division)})</td>
-                            <td>${b.participants} org</td>
-                            <td>${escapeHtml(b.purpose)}</td>
-                        </tr>
-                    `).join('')}
-                </tbody>
-            </table>
-        `;
-    } else {
-        // Default History
-        title = 'LAPORAN LOG RIWAYAT SIRKULASI INVENTARIS KANTOR';
-        tableHtml = `
-            <table class="print-table">
-                <thead>
-                    <tr>
-                        <th>No</th>
-                        <th>Tanggal</th>
-                        <th>Barcode</th>
-                        <th>Nama Barang</th>
-                        <th>Jenis Mutasi</th>
-                        <th>Qty</th>
-                        <th>Keterangan</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${reportHistoryList.map((r, i) => `
-                        <tr>
-                            <td>${i + 1}</td>
-                            <td>${r.trans_date}</td>
-                            <td>${escapeHtml(r.barcode_code)}</td>
-                            <td>${escapeHtml(r.asset_name)}</td>
-                            <td>${escapeHtml(r.trans_type)}</td>
-                            <td>${r.quantity}</td>
-                            <td>${escapeHtml(r.purpose)}</td>
-                        </tr>
-                    `).join('')}
-                </tbody>
-            </table>
-        `;
+/** Pratinjau cetakan. Isinya dari server dan sama persis dengan PDF-nya. */
+async function openPrintPreviewModal(type, params = {}) {
+    const query = new URLSearchParams({ type, ...params });
+    const res = await API.get(`/reports/preview?${query}`);
+    if (!res.success) {
+        if (res.code !== 'FORBIDDEN' && res.code !== 'UNAUTHENTICATED') showToast(res.message, 'error');
+        return false;
     }
+    const r = res.data;
+    setPrintPreview('Pratinjau Cetak Dokumen', `/reports/pdf?${query}`);
 
-    container.innerHTML = `
-        <div class="report-header">
-            <h2>${title}</h2>
-            <p>DIVISI GENERAL AFFAIRS & OPERASIONAL KANTOR</p>
-            <p>Sistem Informasi Manajemen Inventaris & Aset</p>
+    const total = r.columns.reduce((sum, c) => sum + c.width, 0);
+    const paper = document.getElementById('printPaperContent');
+    paper.classList.toggle('portrait', !r.landscape);
+    paper.innerHTML = `
+        <div class="report-header${COMPANY.letterheadLogo ? ' with-logo' : ''}">
+            ${COMPANY.letterheadLogo ? `<img src="${logoUrl()}" alt="">` : ''}
+            <h2>${escapeHtml(COMPANY.name)}</h2>
+            ${[COMPANY.tagline, COMPANY.address, companyContact()].filter(Boolean).map(line => `<p>${escapeHtml(line)}</p>`).join('')}
         </div>
-        <div class="report-meta">
-            <div>Tanggal Cetak: <strong>${today}</strong></div>
-            <div>Operator: <strong>${escapeHtml(currentUser.name)} (${escapeHtml(currentUser.role)})</strong></div>
+        <h3 class="report-title">${escapeHtml(r.title)}</h3>
+        ${r.meta.map(([left, right]) => `<div class="report-meta"><div>${escapeHtml(left)}</div><div>${escapeHtml(right)}</div></div>`).join('')}
+        ${r.parties.length ? `<div class="report-parties">${r.parties.map(p => `
+            <div>
+                <small>${escapeHtml(p.label)}</small>
+                <strong>${escapeHtml(p.name)}</strong>
+                <p>${escapeHtml(p.address || 'Alamat: ____________________________')}</p>
+                ${p.phone ? `<p>Telp. ${escapeHtml(p.phone)}</p>` : ''}
+            </div>`).join('')}</div>` : ''}
+        <div class="table-responsive">
+            <table class="print-table">
+                <colgroup>${r.columns.map(c => `<col style="width:${(c.width / total * 100).toFixed(2)}%">`).join('')}</colgroup>
+                <thead><tr>${r.columns.map(c => `<th>${escapeHtml(c.label)}</th>`).join('')}</tr></thead>
+                <tbody>
+                    ${r.rows.length ? r.rows.map(row => `<tr>${row.map((cell, i) => `<td style="text-align:${r.columns[i].align || 'left'}">${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')
+                        : `<tr><td colspan="${r.columns.length}" style="text-align:center">${escapeHtml(r.empty)}</td></tr>`}
+                </tbody>
+            </table>
         </div>
-        ${tableHtml}
+        ${r.summary.map(t => `<p class="report-summary">${escapeHtml(t)}</p>`).join('')}
+        ${r.notes.map(t => `<p class="report-note">${escapeHtml(t)}</p>`).join('')}
         <div class="print-signatures">
-            <div class="signature-block">
-                <p>Mengetahui,</p>
-                <p><strong>Kepala Divisi GA / IT</strong></p>
-                <div class="signature-space"></div>
-                <div class="signature-name">( ______________________ )</div>
-            </div>
-            <div class="signature-block">
-                <p>Dicetak Oleh,</p>
-                <p><strong>Petugas Inventaris</strong></p>
-                <div class="signature-space"></div>
-                <div class="signature-name">( ${escapeHtml(currentUser.name)} )</div>
-            </div>
+            ${r.signs.map(s => `
+                <div class="signature-block">
+                    <p>${escapeHtml(s.lead)}</p>
+                    <p><strong>${escapeHtml(s.role)}</strong></p>
+                    <div class="signature-space">${s.signed ? `<img class="signature-img" src="/api/auth/signature?t=${Date.now()}" alt="" onerror="this.remove()">` : ''}</div>
+                    <div class="signature-name">${escapeHtml(s.name)}</div>
+                </div>`).join('')}
         </div>
     `;
-
     openModal('printModal');
+    document.getElementById('printModalContainer').scrollTop = 0;
+    return true;
 }
 
-function executeBrowserPrint() {
-    window.print();
+/* ---------- Cetakan yang perlu pilihan dulu ---------- */
+
+const DOC_FORMS = {
+    card: {
+        title: 'Cetak Kartu Stok',
+        async fields() {
+            const res = await API.get('/assets');
+            if (!res.success) return null;
+            const items = [...res.data].sort((a, b) => a.name.localeCompare(b.name, 'id'));
+            return selectField('asset_id', 'Pilih Barang *', items.map(a => [a.asset_id, `[${a.barcode_code || '-'}] ${a.name} (stok ${a.quantity})`]));
+        }
+    },
+    opname: {
+        title: 'Cetak Berita Acara Stock Opname',
+        async fields() {
+            const today = todayWIB();
+            return `
+                <div class="form-group"><label for="doc-from">Dari tanggal *</label>
+                    <input type="date" id="doc-from" name="from" class="form-control" value="${today}" max="${today}" required></div>
+                <div class="form-group"><label for="doc-to">Sampai tanggal *</label>
+                    <input type="date" id="doc-to" name="to" class="form-control" value="${today}" max="${today}" required></div>`;
+        }
+    },
+    delivery: {
+        title: 'Cetak Surat Jalan',
+        async fields() {
+            const res = await API.get('/outbounds');
+            if (!res.success) return null;
+            const groups = groupOutbounds(res.data);
+            if (groups.length === 0) return '<p>Belum ada barang keluar yang bisa dibuatkan surat jalan.</p>';
+            return selectField('outbound_id', 'Pilih Pengiriman *', groups.map(g =>
+                [g.outbound_id, `${g.delivery_number || 'Tanpa nomor'} | ${outboundTarget(g)} | ${g.outbound_date} | ${g.items.length} barang`]));
+        }
+    }
+};
+
+function selectField(name, label, options) {
+    return `<div class="form-group"><label for="doc-${name}">${label}</label>
+        <select id="doc-${name}" name="${name}" class="form-control" required>
+            <option value="">-- Pilih --</option>
+            ${options.map(([value, text]) => `<option value="${value}">${escapeHtml(text)}</option>`).join('')}
+        </select></div>`;
+}
+
+let docType = null;
+
+async function openDocModal(type) {
+    const html = await DOC_FORMS[type].fields();
+    if (!html) return;
+    docType = type;
+    document.getElementById('docModalTitle').textContent = DOC_FORMS[type].title;
+    const body = document.getElementById('docFields');
+    body.innerHTML = html;
+    document.getElementById('btnDocPreview').hidden = !body.querySelector('[name]');
+    openModal('docModal');
+}
+
+async function handleDocSubmit(e) {
+    e.preventDefault();
+    if (await openPrintPreviewModal(docType, Object.fromEntries(new FormData(e.target)))) closeModal('docModal');
+}
+
+function setPrintPreview(title, endpoint, isLabel = false) {
+    previewEndpoint = endpoint;
+    document.getElementById('printModalTitle').textContent = title;
+    document.getElementById('btnEditLabels').hidden = !isLabel;
+    document.getElementById('printPaperContent').className = `print-report-paper${isLabel ? ' label-sheets' : ''}`;
+}
+
+/** Unduh PDF buatan server (tata letak sama di semua browser). */
+async function downloadPdf(endpoint, btn) {
+    btn.disabled = true;
+    try {
+        const res = await fetch(`/api${endpoint}`);
+        if (!res.ok) {
+            const body = await parseResponse(res, endpoint); // menangani 401/403
+            if (res.status !== 401 && res.status !== 403) showToast(body.message || 'Gagal membuat PDF.', 'error');
+            return;
+        }
+        const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+        const url = URL.createObjectURL(await res.blob());
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = name ? name[1] : 'laporan.pdf';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        const skipped = Number(res.headers.get('X-Skipped-Items') || 0);
+        showToast(skipped ? `PDF diunduh. ${skipped} barang dilewati karena kode barcodenya kosong atau tidak valid.` : 'PDF berhasil diunduh.', 'success');
+    } catch (err) {
+        showToast('Gagal menghubungi server: ' + err.message, 'error');
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+function downloadReportPdf() {
+    return downloadPdf(previewEndpoint, document.getElementById('btnDownloadPdf'));
 }
 
 /* ==========================================================================
@@ -1534,6 +1746,30 @@ function initModals() {
         });
     });
 
+    // Esc menutup popup paling atas
+    document.addEventListener('keydown', (e) => {
+        if (e.target.closest?.('option')) return; // daftar <select> sedang terbuka: Esc hanya menutup daftarnya
+        if (e.key === 'Escape') [...document.querySelectorAll('.modal-overlay.active')].pop()?.classList.remove('active');
+    });
+
+    // Klik kode barcode di tabel mana pun membuka popup barang
+    document.addEventListener('click', (e) => {
+        const badge = e.target.closest('button.barcode-badge');
+        if (badge) openItemPopup(badge.dataset.code);
+    });
+    document.getElementById('itemImageFile')?.addEventListener('change', uploadItemImage);
+    document.getElementById('labelForm')?.addEventListener('submit', handleLabelSubmit);
+    document.getElementById('docForm')?.addEventListener('submit', handleDocSubmit);
+    initOutboundCombos();
+    document.getElementById('outboundOrigin').addEventListener('change', syncOutboundOrigin);
+    document.getElementById('outboundLocation').addEventListener('change', fillLocationAddress);
+    document.querySelectorAll('[name="sendTo"]').forEach(r => r.addEventListener('change', () => {
+        document.getElementById('outboundDestination').value = '';
+        syncOutboundTarget();
+        if (sendToLocation()) fillLocationAddress();
+    }));
+    document.querySelectorAll('[name="labelScope"]').forEach(r => r.addEventListener('change', syncLabelForm));
+
     // Form submit handlers
     document.getElementById('assetForm')?.addEventListener('submit', handleAssetSubmit);
     document.getElementById('categoryForm')?.addEventListener('submit', handleCategorySubmit);
@@ -1543,6 +1779,10 @@ function initModals() {
     document.getElementById('supplierForm')?.addEventListener('submit', handleSupplierSubmit);
     document.getElementById('loanForm')?.addEventListener('submit', handleLoanSubmit);
     document.getElementById('inboundForm')?.addEventListener('submit', handleInboundSubmit);
+    document.getElementById('settingsForm').addEventListener('submit', handleSettingsSubmit);
+    document.getElementById('settingsLogoFile').addEventListener('change', uploadAppLogo);
+    document.getElementById('signatureForm')?.addEventListener('submit', handleSignatureSubmit);
+    document.getElementById('signatureFile')?.addEventListener('change', previewSignatureFile);
     document.getElementById('outboundForm')?.addEventListener('submit', handleOutboundSubmit);
     document.getElementById('bookingForm')?.addEventListener('submit', handleBookingSubmit);
     document.getElementById('stockOpnameForm')?.addEventListener('submit', handleStockOpnameSubmit);
@@ -1565,7 +1805,7 @@ function closeModal(modalId) {
 }
 
 /* ==========================================================================
-   13. USER MANAGEMENT MODULE (SYNOLOGY NAS GROUP RBAC)
+   13. USER MANAGEMENT MODULE
    ========================================================================== */
 
 let usersDataList = [];
@@ -1654,7 +1894,7 @@ async function openEditUserModal(userId) {
     document.getElementById('userModalTitle').textContent = `Edit Pengguna: ${user.username}`;
     document.getElementById('formUserId').value = user.user_id;
     document.getElementById('formUserUsername').value = user.username;
-    document.getElementById('formUserUsername').disabled = user.username === 'admin';
+    document.getElementById('formUserUsername').disabled = true; // username tidak bisa diubah
     document.getElementById('formUserName').value = user.name || '';
     document.getElementById('formUserPassword').value = '';
     document.getElementById('formUserPassword').required = false;
@@ -1861,6 +2101,8 @@ async function openDetailAccess(accessId) {
     const perms = Array.isArray(a.permissions) ? a.permissions : [];
     document.querySelectorAll('.perm-check').forEach(cb => {
         cb.checked = perms.includes(cb.value);
+        // Tandai modul yang sedang dimatikan; centangnya tetap tersimpan
+        cb.closest('label')?.classList.toggle('module-off', (currentUser?.disabledModules || []).includes(cb.value));
     });
 }
 
@@ -1938,4 +2180,470 @@ async function deleteAccessRole(id, divisi, level) {
     } catch (e) {
         showToast('Terjadi kesalahan koneksi server', 'danger');
     }
+}
+
+/* ==========================================================================
+   TANDA TANGAN (dipakai di laporan yang dicetak user ini)
+   ========================================================================== */
+
+function showSignaturePreview(src) {
+    const img = document.getElementById('signaturePreview');
+    if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+    if (src) img.src = src;
+    else img.removeAttribute('src');
+    img.hidden = !src;
+    document.getElementById('signatureEmpty').hidden = !!src;
+}
+
+async function loadSavedSignature() {
+    const res = await fetch('/api/auth/signature', { cache: 'no-store' });
+    showSignaturePreview(res.ok ? URL.createObjectURL(await res.blob()) : null);
+    document.getElementById('btnDeleteSignature').hidden = !res.ok;
+}
+
+async function openSignatureModal() {
+    document.getElementById('signatureForm').reset();
+    openModal('signatureModal');
+    await loadSavedSignature();
+}
+
+function previewSignatureFile(e) {
+    const file = e.target.files[0];
+    if (file) showSignaturePreview(URL.createObjectURL(file));
+}
+
+async function handleSignatureSubmit(e) {
+    e.preventDefault();
+    const file = document.getElementById('signatureFile').files[0];
+    if (!file) return;
+    if (!['image/png', 'image/jpeg'].includes(file.type)) return showToast('File harus berupa gambar PNG atau JPG.', 'error');
+    if (file.size > 1024 * 1024) return showToast('Ukuran file maksimal 1 MB.', 'error');
+
+    try {
+        const res = await fetch('/api/auth/signature', { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
+        const body = await parseResponse(res, '/auth/signature');
+        showToast(body.message, body.success ? 'success' : 'error');
+        if (body.success) {
+            document.getElementById('signatureForm').reset();
+            await loadSavedSignature();
+        }
+    } catch (err) {
+        showToast('Gagal mengunggah: ' + err.message, 'error');
+    }
+}
+
+async function deleteSignature() {
+    if (!confirm('Hapus tanda tangan Anda?')) return;
+    const res = await API.delete('/auth/signature');
+    showToast(res.message, res.success ? 'success' : 'error');
+    if (res.success) await loadSavedSignature();
+}
+
+/* ==========================================================================
+   PENGATURAN MODUL (HANYA ADMIN)
+   ========================================================================== */
+
+/* ==========================================================================
+   PENGATURAN APLIKASI
+   ========================================================================== */
+const logoUrl = () => `/api/settings/logo?v=${COMPANY.logoVersion || 0}`;
+
+/** Ambil pengaturan dari server lalu terapkan ke seluruh halaman. Kalau gagal, nilai bawaan tetap dipakai. */
+async function refreshSettings() {
+    try {
+        const body = await (await fetch('/api/settings')).json();
+        if (body.success) Object.assign(COMPANY, body.data);
+    } catch { /* server belum siap */ }
+
+    document.title = `${COMPANY.appName} | ${COMPANY.name}`;
+    document.querySelectorAll('[data-company]').forEach(el => { el.textContent = COMPANY[el.dataset.company]; });
+    document.querySelectorAll('[data-logo-tile]').forEach(el => el.classList.toggle('light', COMPANY.logoBackground === 'light'));
+    document.querySelectorAll('[data-app-logo]').forEach(el => { el.src = logoUrl(); });
+    updateFavicon();
+}
+
+/** Ikon tab memakai latar yang sama dengan di aplikasi, supaya terlihat di tab terang maupun gelap. */
+async function updateFavicon() {
+    const img = new Image();
+    img.src = logoUrl();
+    try {
+        await img.decode();
+    } catch {
+        return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = COMPANY.logoBackground === 'light' ? '#ffffff' : '#0f172a';
+    ctx.beginPath();
+    ctx.roundRect(0, 0, 64, 64, 12);
+    ctx.fill();
+    drawContained(ctx, img, 64, 6);
+    document.getElementById('favicon').href = canvas.toDataURL('image/png');
+}
+
+/** Gambar utuh di tengah kotak, tanpa mengubah perbandingan sisinya. */
+function drawContained(ctx, img, size, pad = 0) {
+    const scale = (size - pad * 2) / Math.max(img.width, img.height);
+    const w = img.width * scale;
+    const h = img.height * scale;
+    ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+}
+
+async function loadSettingsForm() {
+    await refreshSettings();
+    document.querySelectorAll('[data-setting]').forEach(el => {
+        if (el.type === 'checkbox') el.checked = COMPANY[el.dataset.setting];
+        else el.value = COMPANY[el.dataset.setting];
+    });
+    document.getElementById('btnResetLogo').hidden = !COMPANY.customLogo;
+}
+
+async function handleSettingsSubmit(e) {
+    e.preventDefault();
+    const btn = document.getElementById('btnSaveSettings');
+    if (btn.disabled) return;
+    const payload = Object.fromEntries([...document.querySelectorAll('[data-setting]')].map(el =>
+        [el.dataset.setting, el.type === 'checkbox' ? el.checked : el.value]));
+    btn.disabled = true;
+    const res = await API.put('/settings', payload);
+    btn.disabled = false;
+    showToast(res.message, res.success ? 'success' : 'error');
+    if (res.success) loadSettingsForm();
+}
+
+/** Ikon diperkecil ke PNG persegi 512 px di browser; transparansinya tetap. */
+async function uploadAppLogo(e) {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    let blob;
+    try {
+        const bitmap = await createImageBitmap(file);
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 512;
+        drawContained(canvas.getContext('2d'), bitmap, 512);
+        blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    } catch {
+        return showToast('File ini tidak bisa dibaca sebagai gambar.', 'error');
+    }
+    try {
+        const res = await fetch('/api/settings/logo', { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: blob });
+        const body = await parseResponse(res, '/settings/logo');
+        if (res.status !== 401 && res.status !== 403) showToast(body.message, body.success ? 'success' : 'error');
+        if (body.success) await refreshLogoOnly();
+    } catch (err) {
+        showToast('Gagal mengunggah: ' + err.message, 'error');
+    }
+}
+
+async function resetAppLogo() {
+    if (!confirm('Kembalikan ke ikon bawaan Nusatama Baja?')) return;
+    const res = await API.delete('/settings/logo');
+    showToast(res.message, res.success ? 'success' : 'error');
+    if (res.success) await refreshLogoOnly();
+}
+
+/** Setelah ikon berubah, isian form yang belum disimpan dibiarkan. */
+async function refreshLogoOnly() {
+    await refreshSettings();
+    document.getElementById('btnResetLogo').hidden = !COMPANY.customLogo;
+}
+
+let modulesList = [];
+let pendingModuleKey = null;
+
+async function loadModulesData() {
+    const res = await API.get('/modules');
+    const box = document.getElementById('moduleList');
+    if (!res.success) {
+        box.innerHTML = `<div class="card"><div class="card-body">${escapeHtml(res.message || 'Gagal memuat modul.')}</div></div>`;
+        return;
+    }
+    modulesList = res.data;
+    const groups = [...new Set(modulesList.map(m => m.group))];
+    box.innerHTML = groups.map(g => `
+        <div class="card">
+            <div class="card-header"><h3>${escapeHtml(g)}</h3></div>
+            ${modulesList.filter(m => m.group === g).map(moduleRow).join('')}
+        </div>
+    `).join('');
+}
+
+function moduleRow(m) {
+    const note = m.core
+        ? `Modul inti, selalu aktif. ${m.core}`
+        : m.offBecauseOf ? `Ikut nonaktif karena ${m.offBecauseOf} dinonaktifkan.`
+        : (m.links?.length ? `Terhubung ke: ${[...new Set(m.links.map(l => l.module))].join(', ')}` : '');
+    return `
+        <div class="module-row">
+            <label class="module-text" for="mod-${m.key}">
+                <strong>${escapeHtml(m.label)}</strong>
+                <small id="note-${m.key}">${escapeHtml(note)}</small>
+            </label>
+            <span class="badge ${m.enabled ? 'badge-success' : 'badge-muted'}">${m.enabled ? 'Aktif' : 'Nonaktif'}</span>
+            <input type="checkbox" role="switch" class="switch" id="mod-${m.key}" aria-describedby="note-${m.key}"
+                   ${m.enabled ? 'checked' : ''} ${m.core || m.offBecauseOf ? 'disabled' : ''} onchange="toggleModule('${m.key}', this)">
+        </div>`;
+}
+
+async function toggleModule(key, input) {
+    if (input.checked) return saveModule(key, true);
+
+    input.checked = true; // tetap menyala sampai admin mengonfirmasi
+    await loadModulesData(); // peringatan memakai data terbaru
+    const m = modulesList.find(x => x.key === key);
+    if (!m || !m.enabled) return;
+
+    pendingModuleKey = key;
+    document.getElementById('moduleModalTitle').textContent = `Nonaktifkan ${m.label}?`;
+    document.getElementById('moduleModalBody').innerHTML = `
+        ${m.warnings.length ? `
+            <div class="module-alert">
+                ${icon('triangle-alert', 20)}
+                <ul>${m.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul>
+            </div>` : ''}
+        ${m.links?.length ? `
+            <h4>Pengaruh ke modul lain</h4>
+            <dl class="module-links">
+                ${m.links.map(l => `<dt>${escapeHtml(l.module)}</dt><dd>${escapeHtml(l.effect)}</dd>`).join('')}
+            </dl>` : ''}
+        <p class="module-foot">Menu disembunyikan dan aksesnya ditutup untuk semua user, termasuk admin. Data tidak dihapus dan kembali seperti semula saat modul diaktifkan lagi.</p>
+    `;
+    openModal('moduleModal');
+}
+
+async function confirmDisableModule() {
+    const btn = document.getElementById('btnConfirmModule');
+    btn.disabled = true;
+    await saveModule(pendingModuleKey, false);
+    btn.disabled = false;
+    closeModal('moduleModal');
+}
+
+async function saveModule(key, enabled) {
+    const res = await API.put(`/modules/${key}`, { enabled, acknowledged: !enabled });
+    showToast(res.message, res.success ? 'success' : 'error');
+    await refreshSession(); // menu langsung menyesuaikan
+    await loadModulesData();
+}
+
+/* ==========================================================================
+   POPUP BARANG, GAMBAR, DAN BARCODE
+   ========================================================================== */
+
+let popupItem = null;
+
+/** Kode barcode yang bisa diklik. */
+function barcodeBadge(code) {
+    if (!code) return '<span class="barcode-badge">-</span>';
+    return `<button type="button" class="barcode-badge" data-code="${escapeHtml(code)}" title="Lihat barang">${escapeHtml(code)}</button>`;
+}
+
+async function openItemPopup(code) {
+    const res = await API.get(`/assets/by-code/${encodeURIComponent(code)}`);
+    if (!res.success) {
+        if (res.code !== 'FORBIDDEN') showToast(res.message, 'error');
+        return;
+    }
+    popupItem = res.data;
+    const p = popupItem;
+    document.getElementById('itemTitle').textContent = p.name;
+    document.getElementById('itemInfo').innerHTML = [
+        ['Kode', escapeHtml(p.barcode_code)],
+        ['Stok', `<strong>${p.quantity}</strong> ${escapeHtml(p.unit || 'pcs')}`],
+        ['Status', p.is_deleted ? '<span class="badge badge-danger">Sudah dihapus</span>' : getStatusBadge(escapeHtml(p.status))],
+        ['Kategori', escapeHtml(p.category_name || '-')],
+        ['Lokasi', escapeHtml(p.location_name || '-')],
+        ['Supplier', escapeHtml(p.supplier_name || '-')],
+        ['Spesifikasi', escapeHtml(p.specification || '-')]
+    ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+
+    renderItemImage();
+    document.getElementById('itemBarcode').hidden = true;
+    document.getElementById('btnMakeBarcode').hidden = false;
+    document.getElementById('btnPrintItemLabel').hidden = true;
+    openModal('itemModal');
+}
+
+function renderItemImage() {
+    const canEdit = hasPermission('sub_asset') && !popupItem.is_deleted;
+    const img = document.getElementById('itemImage');
+    img.hidden = !popupItem.has_image;
+    img.alt = `Gambar ${popupItem.name}`;
+    if (popupItem.has_image) img.src = `/api/assets/${popupItem.asset_id}/image?t=${Date.now()}`;
+    else img.removeAttribute('src');
+    document.getElementById('itemNoImage').hidden = !!popupItem.has_image;
+    document.getElementById('itemImageActions').hidden = !canEdit;
+    document.getElementById('itemUploadText').textContent = popupItem.has_image ? 'Ganti Gambar' : 'Unggah Gambar';
+    document.getElementById('btnDeleteItemImage').hidden = !popupItem.has_image;
+}
+
+/** Perkecil foto (mis. dari HP) jadi JPG maksimal 1200 px, latar transparan jadi putih. */
+async function shrinkImage(file) {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('kosong'))), 'image/jpeg', 0.85));
+}
+
+async function uploadItemImage(e) {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const item = popupItem;
+
+    let blob;
+    try {
+        blob = await shrinkImage(file);
+    } catch {
+        return showToast('File ini tidak bisa dibaca sebagai gambar.', 'error');
+    }
+    try {
+        const res = await fetch(`/api/assets/${item.asset_id}/image`, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
+        const body = await parseResponse(res, '/assets/image');
+        if (res.status !== 401 && res.status !== 403) showToast(body.message, body.success ? 'success' : 'error');
+        if (body.success) {
+            item.has_image = 1;
+            if (popupItem === item) renderItemImage();
+        }
+    } catch (err) {
+        showToast('Gagal mengunggah: ' + err.message, 'error');
+    }
+}
+
+async function deleteItemImage() {
+    if (!confirm(`Hapus gambar "${popupItem.name}"?`)) return;
+    const res = await API.delete(`/assets/${popupItem.asset_id}/image`);
+    showToast(res.message, res.success ? 'success' : 'error');
+    if (res.success) {
+        popupItem.has_image = 0;
+        renderItemImage();
+    }
+}
+
+/** Gambar garis barcode dengan kode di atasnya. */
+function generateItemBarcode() {
+    const data = encodeCode128(popupItem.barcode_code);
+    if (!data) return showToast('Kode ini mengandung karakter yang tidak bisa dijadikan barcode.', 'error');
+    const box = document.getElementById('itemBarcode');
+    box.innerHTML = `
+        <div class="barcode-code">${escapeHtml(popupItem.barcode_code)}</div>
+        <svg viewBox="0 0 ${data.width} 50" preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="Barcode ${escapeHtml(popupItem.barcode_code)}">
+            <rect width="${data.width}" height="50" fill="#ffffff"/>
+            ${data.bars.map(b => `<rect x="${b.x}" width="${b.w}" height="50" fill="#000000"/>`).join('')}
+        </svg>
+        <small>Kalau tidak terbaca scanner, ketik kode di atas secara manual.</small>
+    `;
+    box.hidden = false;
+    document.getElementById('btnMakeBarcode').hidden = true;
+    document.getElementById('btnPrintItemLabel').hidden = !!popupItem.is_deleted;
+}
+
+/* ---------- Cetak label barcode ---------- */
+
+let labelItems = [];
+
+async function openLabelModal(assetId = null) {
+    const res = await API.get('/assets');
+    if (!res.success) return;
+    labelItems = [...res.data].sort((a, b) => a.name.localeCompare(b.name, 'id') || a.asset_id - b.asset_id);
+    const select = document.getElementById('labelAsset');
+    select.innerHTML = '<option value="">-- Pilih Barang --</option>' + labelItems.map(a => `<option value="${a.asset_id}">[${escapeHtml(a.barcode_code || '-')}] ${escapeHtml(a.name)}</option>`).join('');
+    document.getElementById('labelForm').reset();
+    document.getElementById('labelAll').dataset.count = res.data.filter(a => encodeCode128(a.barcode_code)).length;
+    if (assetId) {
+        document.getElementById('labelOne').checked = true;
+        select.value = assetId;
+    }
+    syncLabelForm();
+    openModal('labelModal');
+}
+
+function syncLabelForm() {
+    const one = document.getElementById('labelOne').checked;
+    const select = document.getElementById('labelAsset');
+    document.getElementById('labelAssetGroup').hidden = !one;
+    select.required = one;
+    document.getElementById('labelAllText').textContent = `Semua barang (${document.getElementById('labelAll').dataset.count})`;
+}
+
+const PREVIEW_PAGES = 3; // halaman selebihnya hanya ada di PDF
+
+function handleLabelSubmit(e) {
+    e.preventDefault();
+    const copies = Number(document.getElementById('labelCopies').value);
+    const assetId = document.getElementById('labelOne').checked ? document.getElementById('labelAsset').value : '';
+    const chosen = labelItems.filter(i => !assetId || String(i.asset_id) === assetId);
+    const items = chosen.filter(i => encodeCode128(i.barcode_code));
+    const total = items.length * copies;
+
+    if (total === 0) return showToast('Tidak ada barang dengan kode barcode yang bisa dicetak!', 'error');
+    if (total > LABEL_SHEET.maxLabels) return showToast(`Terlalu banyak label (${total}). Maksimal ${LABEL_SHEET.maxLabels} sekali cetak.`, 'error');
+
+    const params = new URLSearchParams({ copies });
+    if (assetId) params.set('asset_id', assetId);
+    setPrintPreview('Pratinjau Label Barcode', `/barcodes/pdf?${params}`, true);
+
+    const perPage = LABEL_SHEET.cols * LABEL_SHEET.rows;
+    const pages = Math.ceil(total / perPage);
+    const shown = Math.min(pages, PREVIEW_PAGES);
+    const skipped = chosen.length - items.length;
+    const sheets = Array.from({ length: shown }, (_, p) => labelSheetSvg(
+        Array.from({ length: Math.min(perPage, total - p * perPage) }, (_, i) => items[Math.floor((p * perPage + i) / copies)]), p + 1));
+
+    document.getElementById('printPaperContent').innerHTML = `
+        <p class="label-summary">${total} label, ${pages} halaman A4.${pages > shown ? ` Pratinjau menampilkan ${shown} halaman pertama.` : ''}${skipped ? ` ${skipped} barang dilewati karena kodenya kosong atau tidak valid.` : ''}</p>
+        ${sheets.join('')}`;
+    closeModal('labelModal');
+    openModal('printModal');
+    document.getElementById('printModalContainer').scrollTop = 0;
+}
+
+/** Satu halaman A4 berisi label, dengan ukuran yang sama seperti PDF-nya. */
+function labelSheetSvg(items, pageNumber) {
+    const S = LABEL_SHEET;
+    const w = (S.width - S.margin * 2) / S.cols, h = (S.height - S.margin * 2) / S.rows, inner = w - S.pad * 2;
+    const ctx = document.createElement('canvas').getContext('2d');
+    const measure = (text, size, bold) => {
+        ctx.font = `${bold ? 'bold ' : ''}${size}px Helvetica, Arial, sans-serif`;
+        return ctx.measureText(text).width;
+    };
+    const line = (text, x, y, size, attrs) => // y PDF = tepi atas huruf, y SVG = garis dasar
+        `<text x="${x + w / 2}" y="${y + size * 0.72}" font-size="${size}" text-anchor="middle" ${attrs}>${escapeHtml(text)}</text>`;
+
+    const labels = items.map((item, i) => {
+        const x = S.margin + (i % S.cols) * w, y = S.margin + Math.floor(i / S.cols) * h;
+        const { width, bars } = encodeCode128(item.barcode_code);
+        const unit = inner / width;
+        const codeSize = Math.min(S.code.size, S.code.size * inner / measure(item.barcode_code, S.code.size, true));
+        let name = item.name;
+        while (name.length > 1 && measure(name === item.name ? name : `${name}…`, S.name.size) > inner) name = name.slice(0, -1);
+        if (name !== item.name) name = `${name.trimEnd()}…`;
+        return `
+            <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#94a3b8" stroke-width="0.4" stroke-dasharray="2 2"/>
+            ${line(item.barcode_code, x, y + S.code.y, codeSize, 'font-weight="700"')}
+            <path d="${bars.map(b => `M${(x + S.pad + b.x * unit).toFixed(3)} ${y + S.bars.y}h${(b.w * unit).toFixed(3)}v${S.bars.height}h-${(b.w * unit).toFixed(3)}z`).join('')}"/>
+            ${line(name, x, y + S.name.y, S.name.size, '')}
+            ${line(COMPANY.name, x, y + S.company.y, S.company.size, 'fill="#475569"')}`;
+    }).join('');
+    return `<svg class="label-sheet" viewBox="0 0 ${S.width} ${S.height}" role="img" aria-label="Halaman ${pageNumber}, ${items.length} label" font-family="Helvetica, Arial, sans-serif">${labels}</svg>`;
+}
+
+/** Kembali ke pilihan cetak tanpa mengulang isian. */
+function editLabelOptions() {
+    closeModal('printModal');
+    openModal('labelModal');
+}
+
+function printItemLabel() {
+    closeModal('itemModal');
+    openLabelModal(popupItem.asset_id);
 }

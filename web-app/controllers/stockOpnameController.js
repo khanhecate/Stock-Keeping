@@ -1,4 +1,5 @@
 const { getPool, isDbConnected } = require('../config/database');
+const { parseCount, syncStatus } = require('../utils/rules');
 const { _mockAssets } = require('./assetController');
 
 async function getStockList(req, res) {
@@ -45,39 +46,46 @@ async function adjustStock(req, res) {
         return res.status(400).json({ success: false, message: 'ID Aset dan Jumlah Fisik wajib diisi!' });
     }
 
-    const newQty = parseInt(physical_qty, 10);
-    if (isNaN(newQty) || newQty < 0) {
+    const newQty = parseCount(physical_qty, 0);
+    if (newQty === null) {
         return res.status(400).json({ success: false, message: 'Jumlah fisik harus berupa bilangan bulat >= 0!' });
     }
 
     try {
         if (isDbConnected()) {
-            const pool = getPool();
-            const [assets] = await pool.query('SELECT * FROM assets WHERE asset_id = ? AND is_deleted = 0', [asset_id]);
-            if (assets.length === 0) {
-                return res.status(404).json({ success: false, message: 'Aset tidak ditemukan!' });
-            }
+            const conn = await getPool().getConnection();
+            try {
+                await conn.beginTransaction();
+                const [assets] = await conn.query('SELECT * FROM assets WHERE asset_id = ? AND is_deleted = 0 FOR UPDATE', [asset_id]);
+                if (assets.length === 0) {
+                    await conn.rollback();
+                    return res.status(404).json({ success: false, message: 'Aset tidak ditemukan!' });
+                }
+                const asset = assets[0];
 
-            const asset = assets[0];
-            let newStatus = asset.status;
-            if (newQty === 0) {
-                newStatus = 'Habis';
-            } else if (newQty > 0 && asset.status === 'Habis') {
-                newStatus = 'Tersedia';
-            }
+                await conn.query(
+                    'INSERT INTO stock_opnames (asset_id, system_qty, physical_qty, notes, opname_by) VALUES (?, ?, ?, ?, ?)',
+                    [asset_id, asset.quantity, newQty, notes || null, req.user ? req.user.name : null]);
+                await conn.query('UPDATE assets SET quantity = ?, status = ? WHERE asset_id = ?',
+                    [newQty, syncStatus(asset.status, newQty), asset_id]);
 
-            await pool.query('UPDATE assets SET quantity = ?, status = ? WHERE asset_id = ?', [newQty, newStatus, asset_id]);
-            return res.json({
-                success: true,
-                message: `Stok berhasil disesuaikan dari ${asset.quantity} menjadi ${newQty}!`
-            });
+                await conn.commit();
+                return res.json({
+                    success: true,
+                    message: `Stok berhasil disesuaikan dari ${asset.quantity} menjadi ${newQty}!`
+                });
+            } catch (txErr) {
+                await conn.rollback();
+                throw txErr;
+            } finally {
+                conn.release();
+            }
         } else {
             const asset = _mockAssets.find(a => a.asset_id == asset_id);
             if (!asset) return res.status(404).json({ success: false, message: 'Aset tidak ditemukan!' });
             const oldQty = asset.quantity;
             asset.quantity = newQty;
-            if (newQty === 0) asset.status = 'Habis';
-            else if (newQty > 0 && asset.status === 'Habis') asset.status = 'Tersedia';
+            asset.status = syncStatus(asset.status, newQty);
 
             return res.json({
                 success: true,

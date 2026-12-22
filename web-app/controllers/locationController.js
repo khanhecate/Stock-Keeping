@@ -23,15 +23,17 @@ async function getAll(req, res) {
 
 async function create(req, res) {
     const { name, description } = req.body;
+    const address = String(req.body.address || '').trim() || null;
     if (!name) return res.status(400).json({ success: false, message: 'Nama lokasi wajib diisi!' });
+    if ((address || '').length > 255) return res.status(400).json({ success: false, message: 'Alamat maksimal 255 karakter!' });
 
     try {
         if (isDbConnected()) {
             const pool = getPool();
-            const [result] = await pool.query('INSERT INTO locations (name, description, is_deleted) VALUES (?, ?, 0)', [name, description || '']);
+            const [result] = await pool.query('INSERT INTO locations (name, description, address, is_deleted) VALUES (?, ?, ?, 0)', [name, description || '', address]);
             return res.json({ success: true, message: 'Lokasi berhasil ditambahkan!', id: result.insertId });
         } else {
-            const item = { location_id: Date.now(), name, description: description || '', is_deleted: 0 };
+            const item = { location_id: Date.now(), name, description: description || '', address, is_deleted: 0 };
             mockLocations.unshift(item);
             return res.json({ success: true, message: 'Lokasi berhasil ditambahkan (Demo)!', id: item.location_id });
         }
@@ -43,18 +45,21 @@ async function create(req, res) {
 async function update(req, res) {
     const { id } = req.params;
     const { name, description } = req.body;
+    const address = String(req.body.address || '').trim() || null;
     if (!name) return res.status(400).json({ success: false, message: 'Nama lokasi wajib diisi!' });
+    if ((address || '').length > 255) return res.status(400).json({ success: false, message: 'Alamat maksimal 255 karakter!' });
 
     try {
         if (isDbConnected()) {
             const pool = getPool();
-            await pool.query('UPDATE locations SET name = ?, description = ? WHERE location_id = ?', [name, description || '', id]);
+            await pool.query('UPDATE locations SET name = ?, description = ?, address = ? WHERE location_id = ?', [name, description || '', address, id]);
             return res.json({ success: true, message: 'Lokasi berhasil diperbarui!' });
         } else {
             const item = mockLocations.find(l => l.location_id == id);
             if (item) {
                 item.name = name;
                 item.description = description || '';
+                item.address = address;
             }
             return res.json({ success: true, message: 'Lokasi berhasil diperbarui (Demo)!' });
         }
@@ -80,4 +85,4 @@ async function remove(req, res) {
     }
 }
 
-module.exports = { getAll, create, update, remove };
+module.exports = { getAll, create, update, remove, _mockLocations: mockLocations };

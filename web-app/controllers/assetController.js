@@ -1,4 +1,5 @@
 const { getPool, isDbConnected } = require('../config/database');
+const { parseCount, syncStatus, LOANABLE_STATUSES } = require('../utils/rules');
 
 // Mock data store for offline preview
 let mockAssets = [
@@ -146,13 +147,13 @@ async function getAvailableForLoan(req, res) {
                 FROM assets a
                 LEFT JOIN categories c ON a.category_id = c.category_id
                 LEFT JOIN suppliers s ON a.supplier_id = s.supplier_id
-                WHERE a.is_deleted = 0 AND (a.status = 'Tersedia' OR a.status = 'Idle' OR a.quantity > 0)
+                WHERE a.is_deleted = 0 AND a.quantity > 0 AND a.status IN (?)
                 ORDER BY a.name ASC
             `;
-            const [rows] = await pool.query(sql);
+            const [rows] = await pool.query(sql, [LOANABLE_STATUSES]);
             return res.json({ success: true, data: rows });
         } else {
-            const available = mockAssets.filter(a => a.is_deleted === 0 && (a.status === 'Tersedia' || a.quantity > 0));
+            const available = mockAssets.filter(a => a.is_deleted === 0 && a.quantity > 0 && LOANABLE_STATUSES.includes(a.status));
             return res.json({ success: true, data: available });
         }
     } catch (err) {
@@ -166,14 +167,17 @@ async function createAsset(req, res) {
     if (!name || !category_id) {
         return res.status(400).json({ success: false, message: 'Nama aset dan kategori wajib diisi!' });
     }
+    quantity = parseCount(quantity ?? 1, 0);
+    if (quantity === null) {
+        return res.status(400).json({ success: false, message: 'Jumlah stok harus bilangan bulat minimal 0!' });
+    }
 
     try {
         if (!barcode_code) {
             barcode_code = await generateNextCode();
         }
 
-        quantity = parseInt(quantity || 1, 10);
-        status = status || (quantity > 0 ? 'Tersedia' : 'Habis');
+        status = syncStatus(status, quantity);
         unit = unit || 'pcs';
 
         if (isDbConnected()) {
@@ -226,9 +230,12 @@ async function updateAsset(req, res) {
     if (!name || !category_id) {
         return res.status(400).json({ success: false, message: 'Nama dan kategori wajib diisi!' });
     }
+    const qty = parseCount(quantity, 0);
+    if (qty === null) {
+        return res.status(400).json({ success: false, message: 'Jumlah stok harus bilangan bulat minimal 0!' });
+    }
 
     try {
-        const qty = parseInt(quantity || 0, 10);
         if (isDbConnected()) {
             const pool = getPool();
             const sql = `
@@ -242,7 +249,7 @@ async function updateAsset(req, res) {
                 supplier_id || null,
                 location_id || null,
                 specification || '',
-                status || (qty > 0 ? 'Tersedia' : 'Habis'),
+                syncStatus(status, qty),
                 qty,
                 unit || 'pcs',
                 id
@@ -256,7 +263,7 @@ async function updateAsset(req, res) {
                 item.supplier_id = supplier_id ? parseInt(supplier_id, 10) : null;
                 item.location_id = location_id ? parseInt(location_id, 10) : null;
                 item.specification = specification || '';
-                item.status = status || (qty > 0 ? 'Tersedia' : 'Habis');
+                item.status = syncStatus(status, qty);
                 item.quantity = qty;
                 item.unit = unit || 'pcs';
             }

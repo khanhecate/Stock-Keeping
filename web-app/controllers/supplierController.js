@@ -103,4 +103,4 @@ async function remove(req, res) {
     }
 }
 
-module.exports = { getAll, create, update, remove };
+module.exports = { getAll, create, update, remove, _mockSuppliers: mockSuppliers };

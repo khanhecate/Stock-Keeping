@@ -1,7 +1,24 @@
+const COMPANY = require('../public/js/company');
 const { getPool, isDbConnected } = require('../config/database');
 const { _mockAssets } = require('./assetController');
 
+/** Buang data peminjaman/booking bila modulnya nonaktif atau user tidak punya izinnya. */
+function redact(user, payload) {
+    const allowed = (moduleKey, reportKey) => user.permissions.includes(moduleKey)
+        || (user.permissions.includes(reportKey) && !user.disabledModules.includes(moduleKey));
+    if (!allowed('sub_loan', 'sub_report_loan')) {
+        payload.stats.activeLoans = null;
+        payload.recentLoans = null;
+    }
+    if (!allowed('sub_booking', 'sub_report_booking')) {
+        payload.stats.todayBookings = null;
+        payload.upcomingBookings = null;
+    }
+    return payload;
+}
+
 async function getDashboardStats(req, res) {
+    const send = payload => res.json(redact(req.user, payload));
     try {
         if (isDbConnected()) {
             const pool = getPool();
@@ -23,8 +40,8 @@ async function getDashboardStats(req, res) {
             `);
             const todayBookings = bookingRows[0].today_bookings || 0;
 
-            // 4. Low/Empty Stock (qty <= 2)
-            const [lowStockRows] = await pool.query('SELECT COUNT(*) AS low_stock FROM assets WHERE is_deleted = 0 AND quantity <= 2');
+            // 4. Low/Empty Stock (batas dari Pengaturan Aplikasi)
+            const [lowStockRows] = await pool.query('SELECT COUNT(*) AS low_stock FROM assets WHERE is_deleted = 0 AND quantity <= ?', [COMPANY.lowStock]);
             const lowStock = lowStockRows[0].low_stock || 0;
 
             // 5. Recent Loans
@@ -52,7 +69,7 @@ async function getDashboardStats(req, res) {
                 ORDER BY asset_count DESC
             `);
 
-            return res.json({
+            return send({
                 success: true,
                 stats: {
                     totalAssets,
@@ -67,14 +84,14 @@ async function getDashboardStats(req, res) {
             });
         } else {
             // Mock stats for demo
-            return res.json({
+            return send({
                 success: true,
                 stats: {
                     totalAssets: _mockAssets.filter(a => a.is_deleted === 0).length,
                     totalQuantity: _mockAssets.reduce((acc, a) => acc + a.quantity, 0),
                     activeLoans: 1,
                     todayBookings: 1,
-                    lowStock: _mockAssets.filter(a => a.quantity <= 2).length
+                    lowStock: _mockAssets.filter(a => a.quantity <= COMPANY.lowStock).length
                 },
                 recentLoans: [
                     { loan_id: 1, pic_name: 'Budi Santoso', division: 'Marketing', loan_date: '2026-05-15', status: 'Dipinjam', asset_name: 'Laptop Dell Latitude 3420', barcode_code: 'AST-2026-001' }

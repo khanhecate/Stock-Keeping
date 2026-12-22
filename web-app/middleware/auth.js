@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { getPool, isDbConnected } = require('../config/database');
 const { ALL_PERMISSION_KEYS, _mockAccessRoles } = require('../controllers/accessController');
+const { getDisabledModules } = require('../controllers/moduleController');
 
 /* ==========================================================================
    Password hashing (PBKDF2-SHA256, format: pbkdf2$iter$salt$hash)
@@ -120,7 +121,7 @@ function parsePermissions(raw) {
 }
 
 /** Bentuk user untuk dikirim ke klien dan dipakai middleware. */
-function toSessionUser(row, rawPermissions) {
+function toSessionUser(row, rawPermissions, disabledModules = []) {
     const user = {
         userId: row.user_id,
         username: row.username,
@@ -129,7 +130,19 @@ function toSessionUser(row, rawPermissions) {
         level: row.level || 'Staff',
         accessId: row.access_id
     };
-    user.permissions = isSuperAdmin(user) ? ALL_PERMISSION_KEYS : parsePermissions(rawPermissions);
+    // Divisi user sudah dihapus: cabut semua akses. Jangan memakai salinan divisi/level di tabel users.
+    if (row.access_id && !row.live_role_id) {
+        return { ...user, divisi: 'Tanpa Divisi', level: 'Staff', permissions: [] };
+    }
+    const admin = isSuperAdmin(user);
+    const granted = admin ? ALL_PERMISSION_KEYS : parsePermissions(rawPermissions).filter(k => ALL_PERMISSION_KEYS.includes(k));
+    let permissions = granted.filter(k => !disabledModules.includes(k));
+    // Menu Laporan ikut hilang kalau tidak ada satu pun laporan yang tersisa
+    if (!permissions.some(k => k.startsWith('sub_report_'))) permissions = permissions.filter(k => k !== 'menu_laporan');
+    // Hanya admin; sengaja bukan bagian dari ALL_PERMISSION_KEYS supaya tidak bisa diberikan lewat checklist divisi
+    if (admin) permissions.push('admin_modules');
+    user.permissions = permissions;
+    user.disabledModules = disabledModules;
     return user;
 }
 
@@ -140,19 +153,19 @@ async function findActiveUserById(userId) {
             `SELECT u.user_id, u.username, u.name, u.access_id,
                     IFNULL(a.divisi, u.divisi) AS divisi,
                     IFNULL(a.level, u.level) AS level,
-                    a.permissions
+                    a.permissions, a.access_id AS live_role_id
              FROM users u
-             LEFT JOIN access_roles a ON u.access_id = a.access_id
+             LEFT JOIN access_roles a ON u.access_id = a.access_id AND a.is_deleted = 0
              WHERE u.user_id = ? AND u.is_active = 1`,
             [userId]
         );
-        return rows.length ? toSessionUser(rows[0], rows[0].permissions) : null;
+        return rows.length ? toSessionUser(rows[0], rows[0].permissions, await getDisabledModules()) : null;
     }
     const { _mockUsersList } = require('../controllers/userController');
     const u = _mockUsersList.find(x => x.user_id == userId && x.is_active === 1);
     if (!u) return null;
-    const role = _mockAccessRoles.find(r => r.access_id == u.access_id);
-    return toSessionUser(u, role ? role.permissions : []);
+    const role = _mockAccessRoles.find(r => r.access_id == u.access_id && r.is_deleted === 0);
+    return toSessionUser({ ...u, live_role_id: role ? role.access_id : null }, role ? role.permissions : [], await getDisabledModules());
 }
 
 /* ==========================================================================

@@ -50,6 +50,123 @@ async function ensureInboundsTable(p) {
     }
 }
 
+/** Tabel tanda tangan dibuat otomatis untuk database lama (sama dengan migrations/004). */
+async function ensureSignatureTable(p) {
+    try {
+        await p.query(`
+            CREATE TABLE IF NOT EXISTS user_signatures (
+                user_id INT PRIMARY KEY,
+                mime VARCHAR(20) NOT NULL,
+                image MEDIUMBLOB NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+            ) ENGINE=InnoDB`);
+    } catch (e) {
+        console.warn('[Database Warning] Gagal memastikan tabel user_signatures:', e.message);
+    }
+}
+
+/** Tabel riwayat stock opname dibuat otomatis untuk database lama (sama dengan migrations/005). */
+async function ensureOpnameTable(p) {
+    try {
+        await p.query(`
+            CREATE TABLE IF NOT EXISTS stock_opnames (
+                opname_id INT AUTO_INCREMENT PRIMARY KEY,
+                asset_id INT NOT NULL,
+                system_qty INT NOT NULL,
+                physical_qty INT NOT NULL,
+                notes TEXT,
+                opname_by VARCHAR(100) DEFAULT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE RESTRICT
+            ) ENGINE=InnoDB`);
+    } catch (e) {
+        console.warn('[Database Warning] Gagal memastikan tabel stock_opnames:', e.message);
+    }
+}
+
+/** Kolom pelanggan/surat jalan dan tabel pengaturan modul untuk database lama (sama dengan migrations/007). */
+async function ensureStockFocus(p) {
+    try {
+        await p.query(`
+            CREATE TABLE IF NOT EXISTS module_settings (
+                module_key VARCHAR(50) PRIMARY KEY,
+                is_enabled TINYINT(1) NOT NULL DEFAULT 1,
+                updated_by VARCHAR(100) DEFAULT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB`);
+        const [cols] = await p.query("SHOW COLUMNS FROM outbounds LIKE 'customer_name'");
+        if (cols.length === 0) {
+            await p.query(`ALTER TABLE outbounds
+                MODIFY location_id INT NULL,
+                ADD COLUMN customer_name VARCHAR(150) DEFAULT NULL AFTER location_id,
+                ADD COLUMN delivery_number VARCHAR(100) DEFAULT NULL AFTER customer_name`);
+        }
+        const [dest] = await p.query("SHOW COLUMNS FROM outbounds LIKE 'destination'"); // migrations/009
+        if (dest.length === 0) await p.query('ALTER TABLE outbounds ADD COLUMN destination VARCHAR(255) DEFAULT NULL AFTER customer_name');
+    } catch (e) {
+        console.warn('[Database Warning] Gagal menyiapkan pengaturan modul / kolom pelanggan:', e.message);
+    }
+}
+
+/** Tabel gambar barang dibuat otomatis untuk database lama (sama dengan migrations/008). */
+async function ensureAssetImages(p) {
+    try {
+        await p.query(`
+            CREATE TABLE IF NOT EXISTS asset_images (
+                asset_id INT PRIMARY KEY,
+                mime VARCHAR(20) NOT NULL,
+                image MEDIUMBLOB NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE CASCADE
+            ) ENGINE=InnoDB`);
+    } catch (e) {
+        console.warn('[Database Warning] Gagal memastikan tabel asset_images:', e.message);
+    }
+}
+
+/** Alamat lokasi serta pengelompokan barang masuk dan keluar untuk database lama (sama dengan migrations/010 dan 011). */
+async function ensureShipmentColumns(p) {
+    try {
+        const missing = async (table, column) => (await p.query(`SHOW COLUMNS FROM ${table} LIKE '${column}'`))[0].length === 0;
+        if (await missing('locations', 'address')) await p.query('ALTER TABLE locations ADD COLUMN address VARCHAR(255) DEFAULT NULL AFTER description');
+        if (await missing('inbounds', 'batch_id')) {
+            await p.query('ALTER TABLE inbounds ADD COLUMN batch_id INT DEFAULT NULL AFTER inbound_id, ADD INDEX idx_inbounds_batch (batch_id)');
+        }
+        if (await missing('outbounds', 'batch_id')) {
+            await p.query(`ALTER TABLE outbounds
+                ADD COLUMN batch_id INT DEFAULT NULL AFTER outbound_id,
+                ADD COLUMN origin_name VARCHAR(150) DEFAULT NULL AFTER batch_id,
+                ADD COLUMN origin_address VARCHAR(255) DEFAULT NULL AFTER origin_name,
+                ADD INDEX idx_outbounds_batch (batch_id)`);
+        }
+    } catch (e) {
+        console.warn('[Database Warning] Gagal menyiapkan kolom pengiriman:', e.message);
+    }
+}
+
+/** Pengaturan aplikasi (sama dengan migrations/012). */
+async function ensureAppSettings(p) {
+    try {
+        await p.query(`
+            CREATE TABLE IF NOT EXISTS app_settings (
+                setting_key VARCHAR(50) PRIMARY KEY,
+                setting_value TEXT NOT NULL,
+                updated_by VARCHAR(100) DEFAULT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB`);
+        await p.query(`
+            CREATE TABLE IF NOT EXISTS app_logo (
+                id TINYINT PRIMARY KEY,
+                mime VARCHAR(20) NOT NULL,
+                image MEDIUMBLOB NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB`);
+    } catch (e) {
+        console.warn('[Database Warning] Gagal memastikan tabel pengaturan aplikasi:', e.message);
+    }
+}
+
 /**
  * Test database connection and auto-initialize tables if needed
  */
@@ -95,6 +212,12 @@ async function initDatabase() {
             }
         }
         await ensureInboundsTable(p);
+        await ensureSignatureTable(p);
+        await ensureOpnameTable(p);
+        await ensureStockFocus(p);
+        await ensureAssetImages(p);
+        await ensureShipmentColumns(p);
+        await ensureAppSettings(p);
         return true;
     } catch (err) {
         isConnected = false;

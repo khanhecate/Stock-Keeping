@@ -41,6 +41,15 @@ CREATE TABLE IF NOT EXISTS users (
     FOREIGN KEY (department_id) REFERENCES departments(department_id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
+-- 2b. Table: user_signatures (tanda tangan untuk laporan)
+CREATE TABLE IF NOT EXISTS user_signatures (
+    user_id INT PRIMARY KEY,
+    mime VARCHAR(20) NOT NULL,
+    image MEDIUMBLOB NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 -- 3. Table: department_permissions (Hak Akses Menu per Departemen)
 CREATE TABLE IF NOT EXISTS department_permissions (
     permission_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -56,7 +65,7 @@ CREATE TABLE IF NOT EXISTS department_permissions (
 CREATE TABLE IF NOT EXISTS categories (
     category_id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
-    type VARCHAR(50) NOT NULL DEFAULT 'ASET', -- 'ASET' or 'CONSUMABLE'
+    type VARCHAR(50) NOT NULL DEFAULT 'ASET', -- 'ASET', 'CONSUMABLE', atau 'DAGANGAN'
     is_deleted TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
@@ -66,6 +75,7 @@ CREATE TABLE IF NOT EXISTS locations (
     location_id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
     description TEXT,
+    address VARCHAR(255) DEFAULT NULL, -- alamat lengkap, dipakai di surat jalan
     is_deleted TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
@@ -118,6 +128,30 @@ CREATE TABLE IF NOT EXISTS assets (
     FOREIGN KEY (location_id) REFERENCES locations(location_id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
+-- 9b. Table: asset_images (gambar barang)
+CREATE TABLE IF NOT EXISTS asset_images (
+    asset_id INT PRIMARY KEY,
+    mime VARCHAR(20) NOT NULL,
+    image MEDIUMBLOB NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Pengaturan aplikasi (menu admin)
+CREATE TABLE IF NOT EXISTS app_settings (
+    setting_key VARCHAR(50) PRIMARY KEY,
+    setting_value TEXT NOT NULL, -- JSON
+    updated_by VARCHAR(100) DEFAULT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS app_logo (
+    id TINYINT PRIMARY KEY, -- selalu 1
+    mime VARCHAR(20) NOT NULL,
+    image MEDIUMBLOB NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
 -- 10. Table: loans (Peminjaman Aset)
 CREATE TABLE IF NOT EXISTS loans (
     loan_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -138,12 +172,19 @@ CREATE TABLE IF NOT EXISTS loans (
 -- 11. Table: outbounds (Pengeluaran Barang / Mutasi)
 CREATE TABLE IF NOT EXISTS outbounds (
     outbound_id INT AUTO_INCREMENT PRIMARY KEY,
+    batch_id INT DEFAULT NULL, -- outbound_id baris pertama; baris dengan batch sama = satu pengiriman
+    origin_name VARCHAR(150) DEFAULT NULL,
+    origin_address VARCHAR(255) DEFAULT NULL, -- salinan alamat asal saat dikirim
     asset_id INT NOT NULL,
-    location_id INT NOT NULL,
+    location_id INT DEFAULT NULL, -- gudang tujuan (kosong bila ke pelanggan)
+    customer_name VARCHAR(150) DEFAULT NULL,
+    destination VARCHAR(255) DEFAULT NULL, -- salinan alamat tujuan saat dikirim
+    delivery_number VARCHAR(100) DEFAULT NULL, -- nomor surat jalan
     quantity INT NOT NULL,
     outbound_date DATE NOT NULL,
     purpose TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_outbounds_batch (batch_id),
     FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE RESTRICT,
     FOREIGN KEY (location_id) REFERENCES locations(location_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
@@ -151,6 +192,7 @@ CREATE TABLE IF NOT EXISTS outbounds (
 -- 11b. Table: inbounds (Penerimaan Barang / Barang Masuk)
 CREATE TABLE IF NOT EXISTS inbounds (
     inbound_id INT AUTO_INCREMENT PRIMARY KEY,
+    batch_id INT DEFAULT NULL, -- inbound_id baris pertama; baris dengan batch sama = satu penerimaan
     asset_id INT NOT NULL,
     supplier_id INT DEFAULT NULL,
     quantity INT NOT NULL,
@@ -159,8 +201,29 @@ CREATE TABLE IF NOT EXISTS inbounds (
     notes TEXT,
     received_by VARCHAR(100) DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_inbounds_batch (batch_id),
     FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE RESTRICT,
     FOREIGN KEY (supplier_id) REFERENCES suppliers(supplier_id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- 11c. Table: stock_opnames (riwayat penyesuaian stok)
+CREATE TABLE IF NOT EXISTS stock_opnames (
+    opname_id INT AUTO_INCREMENT PRIMARY KEY,
+    asset_id INT NOT NULL,
+    system_qty INT NOT NULL,
+    physical_qty INT NOT NULL,
+    notes TEXT,
+    opname_by VARCHAR(100) DEFAULT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- 11d. Table: module_settings (modul yang dimatikan admin; tanpa baris = aktif)
+CREATE TABLE IF NOT EXISTS module_settings (
+    module_key VARCHAR(50) PRIMARY KEY,
+    is_enabled TINYINT(1) NOT NULL DEFAULT 1,
+    updated_by VARCHAR(100) DEFAULT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
 -- 12. Table: meeting_bookings (Pemesanan Ruangan)
@@ -293,18 +356,48 @@ INSERT INTO assets (asset_id, barcode_code, name, category_id, supplier_id, loca
 (4, 'AST-2026-004', 'Kursi Kerja Ergonomis Mesh', 2, 2, 3, 'Tinggi bisa diatur, Lumbar support', 'Tersedia', 12, 'unit')
 ON DUPLICATE KEY UPDATE name=VALUES(name);
 
+-- Kategori, lokasi, dan produk contoh dari nusatamabaja.com. Stok sengaja 0: isi lewat menu Barang Masuk.
+INSERT INTO categories (name, type) SELECT 'Rangka Baja Ringan', 'DAGANGAN' FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = 'Rangka Baja Ringan');
+INSERT INTO categories (name, type) SELECT 'Atap', 'DAGANGAN' FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = 'Atap');
+INSERT INTO categories (name, type) SELECT 'Aksesoris Atap', 'DAGANGAN' FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM categories WHERE name = 'Aksesoris Atap');
+INSERT INTO locations (name, description) SELECT 'Gudang Material', 'Penyimpanan baja ringan, atap, dan aksesoris' FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM locations WHERE name = 'Gudang Material');
+INSERT IGNORE INTO assets (barcode_code, name, category_id, location_id, specification, status, quantity, unit)
+  SELECT 'AST-2026-005', 'Kanal C Baja Ringan Kencana', (SELECT MIN(category_id) FROM categories WHERE name = 'Rangka Baja Ringan'), (SELECT MIN(location_id) FROM locations WHERE name = 'Gudang Material'), '', 'Habis', 0, 'batang' FROM DUAL
+  WHERE NOT EXISTS (SELECT 1 FROM assets WHERE name = 'Kanal C Baja Ringan Kencana');
+INSERT IGNORE INTO assets (barcode_code, name, category_id, location_id, specification, status, quantity, unit)
+  SELECT 'AST-2026-006', 'Kanal C Baja Ringan Taso', (SELECT MIN(category_id) FROM categories WHERE name = 'Rangka Baja Ringan'), (SELECT MIN(location_id) FROM locations WHERE name = 'Gudang Material'), '', 'Habis', 0, 'batang' FROM DUAL
+  WHERE NOT EXISTS (SELECT 1 FROM assets WHERE name = 'Kanal C Baja Ringan Taso');
+INSERT IGNORE INTO assets (barcode_code, name, category_id, location_id, specification, status, quantity, unit)
+  SELECT 'AST-2026-007', 'Hollow Plafon 4 x 4 dan 2 x 4', (SELECT MIN(category_id) FROM categories WHERE name = 'Rangka Baja Ringan'), (SELECT MIN(location_id) FROM locations WHERE name = 'Gudang Material'), '', 'Habis', 0, 'batang' FROM DUAL
+  WHERE NOT EXISTS (SELECT 1 FROM assets WHERE name = 'Hollow Plafon 4 x 4 dan 2 x 4');
+INSERT IGNORE INTO assets (barcode_code, name, category_id, location_id, specification, status, quantity, unit)
+  SELECT 'AST-2026-008', 'Atap Spandek Lapis Pasir', (SELECT MIN(category_id) FROM categories WHERE name = 'Atap'), (SELECT MIN(location_id) FROM locations WHERE name = 'Gudang Material'), '', 'Habis', 0, 'lembar' FROM DUAL
+  WHERE NOT EXISTS (SELECT 1 FROM assets WHERE name = 'Atap Spandek Lapis Pasir');
+INSERT IGNORE INTO assets (barcode_code, name, category_id, location_id, specification, status, quantity, unit)
+  SELECT 'AST-2026-009', 'Genteng Metal Pasir', (SELECT MIN(category_id) FROM categories WHERE name = 'Atap'), (SELECT MIN(location_id) FROM locations WHERE name = 'Gudang Material'), '', 'Habis', 0, 'lembar' FROM DUAL
+  WHERE NOT EXISTS (SELECT 1 FROM assets WHERE name = 'Genteng Metal Pasir');
+INSERT IGNORE INTO assets (barcode_code, name, category_id, location_id, specification, status, quantity, unit)
+  SELECT 'AST-2026-010', 'Bondek Kencana', (SELECT MIN(category_id) FROM categories WHERE name = 'Atap'), (SELECT MIN(location_id) FROM locations WHERE name = 'Gudang Material'), '', 'Habis', 0, 'lembar' FROM DUAL
+  WHERE NOT EXISTS (SELECT 1 FROM assets WHERE name = 'Bondek Kencana');
+INSERT IGNORE INTO assets (barcode_code, name, category_id, location_id, specification, status, quantity, unit)
+  SELECT 'AST-2026-011', 'Alderon Double Layer R830', (SELECT MIN(category_id) FROM categories WHERE name = 'Atap'), (SELECT MIN(location_id) FROM locations WHERE name = 'Gudang Material'), '', 'Habis', 0, 'lembar' FROM DUAL
+  WHERE NOT EXISTS (SELECT 1 FROM assets WHERE name = 'Alderon Double Layer R830');
+INSERT IGNORE INTO assets (barcode_code, name, category_id, location_id, specification, status, quantity, unit)
+  SELECT 'AST-2026-012', 'Baut Baja Ringan Isi 1000 Pcs', (SELECT MIN(category_id) FROM categories WHERE name = 'Aksesoris Atap'), (SELECT MIN(location_id) FROM locations WHERE name = 'Gudang Material'), '', 'Habis', 0, 'box' FROM DUAL
+  WHERE NOT EXISTS (SELECT 1 FROM assets WHERE name = 'Baut Baja Ringan Isi 1000 Pcs');
+
 -- Seed access_roles dan hubungkan user seed (sumber: migrations/002_unify_access_roles.sql)
 INSERT IGNORE INTO access_roles (access_id, divisi, level, permissions, is_deleted) VALUES
 (1, 'Information Technology', 'Administrator', '["menu_dashboard","menu_master","menu_transaksi","menu_laporan","menu_akses","sub_asset","sub_category","sub_room","sub_location","sub_status","sub_supplier","sub_loan","sub_inbound","sub_outbound","sub_booking","sub_stock_opname","sub_report_history","sub_report_loan","sub_report_booking","sub_user_list","sub_access_list"]', 0),
 (2, 'HR & GA', 'Staff', '["menu_dashboard","menu_master","menu_transaksi","menu_laporan","sub_asset","sub_category","sub_room","sub_location","sub_status","sub_supplier","sub_loan","sub_inbound","sub_outbound","sub_booking","sub_stock_opname","sub_report_history","sub_report_loan","sub_report_booking"]', 0),
 (3, 'Operasional', 'Staff', '["menu_dashboard","menu_transaksi","sub_loan","sub_booking"]', 0),
-(4, 'Accounting, FI & MIS', 'Staff', '["menu_dashboard","menu_master","menu_laporan","sub_asset","sub_category","sub_report_history","sub_report_loan"]', 0),
+(4, 'Keuangan & Akuntansi', 'Staff', '["menu_dashboard","menu_master","menu_laporan","sub_asset","sub_category","sub_report_history","sub_report_loan"]', 0),
 (5, 'Dewan Komisaris', 'Staff', '["menu_dashboard","menu_laporan","sub_report_history","sub_report_loan","sub_report_booking"]', 0),
 (6, 'Direktur Utama', 'Staff', '["menu_dashboard","menu_transaksi","menu_laporan","sub_booking","sub_report_history","sub_report_loan","sub_report_booking"]', 0),
 (7, 'Audit Intern', 'Staff', '["menu_dashboard","menu_transaksi","menu_laporan","sub_stock_opname","sub_report_history","sub_report_loan"]', 0),
-(8, 'Collection & Remedial', 'Staff', '["menu_dashboard","menu_transaksi","sub_booking"]', 0),
-(9, 'Kepatuhan & Manajemen Risiko', 'Staff', '["menu_dashboard","menu_laporan","sub_report_history"]', 0),
-(10, 'Marketing Funding', 'Staff', '["menu_dashboard","menu_transaksi","sub_booking"]', 0);
+(8, 'Sales', 'Staff', '["menu_dashboard","menu_transaksi","sub_loan","sub_booking"]', 0),
+(9, 'Gudang & Pengiriman', 'Staff', '["menu_dashboard","menu_master","menu_transaksi","menu_laporan","sub_asset","sub_supplier","sub_loan","sub_inbound","sub_outbound","sub_stock_opname","sub_report_history"]', 0),
+(10, 'Marketing', 'Staff', '["menu_dashboard","menu_transaksi","sub_booking"]', 0);
 
 -- Hubungkan user seed ke access_roles (hanya yang belum terhubung)
 UPDATE users u JOIN access_roles a ON a.access_id = 1 SET u.access_id=a.access_id, u.divisi=a.divisi, u.level=a.level WHERE u.username='admin' AND u.access_id IS NULL;

@@ -16,9 +16,14 @@ const outboundController = require('../controllers/outboundController');
 const bookingController = require('../controllers/bookingController');
 const stockOpnameController = require('../controllers/stockOpnameController');
 const reportController = require('../controllers/reportController');
+const pdfController = require('../controllers/pdfController');
+const signatureController = require('../controllers/signatureController');
 const statsController = require('../controllers/statsController');
 const userController = require('../controllers/userController');
 const accessController = require('../controllers/accessController');
+const moduleController = require('../controllers/moduleController');
+const itemController = require('../controllers/itemController');
+const settingsController = require('../controllers/settingsController');
 
 /* ==========================================================================
    Rute publik (tanpa login)
@@ -26,6 +31,8 @@ const accessController = require('../controllers/accessController');
 router.post('/auth/login', authController.login);
 router.post('/auth/logout', authController.logout);
 router.get('/auth/profile', authController.getProfile); // status server/DB
+router.get('/settings', settingsController.get); // nama dan ikon tampil di halaman login
+router.get('/settings/logo', settingsController.getLogoFile);
 
 /* ==========================================================================
    Semua rute di bawah ini wajib login. Izin (policy) dicek per endpoint
@@ -35,6 +42,15 @@ router.use(requireAuth);
 
 router.get('/auth/me', authController.me);
 
+// Tanda tangan milik sendiri (semua user yang login). Body = file gambar mentah, maks 1 MB.
+const rawImage = express.raw({ type: ['image/png', 'image/jpeg'], limit: '1mb' });
+const imageBody = (req, res, next) => rawImage(req, res, err => err
+    ? res.status(err.status || 400).json({ success: false, message: err.status === 413 ? 'Ukuran file maksimal 1 MB.' : 'File tidak bisa dibaca.' })
+    : next());
+router.get('/auth/signature', signatureController.get);
+router.put('/auth/signature', imageBody, signatureController.save);
+router.delete('/auth/signature', signatureController.remove);
+
 // Data referensi (dropdown) boleh dibaca semua user yang login; ubah data butuh izin modul
 const ref = (key) => ({ write: requireAny(key) });
 
@@ -42,14 +58,20 @@ const ref = (key) => ({ write: requireAny(key) });
 router.get('/stats/dashboard', requireAny('menu_dashboard'), statsController.getDashboardStats);
 
 // 2. Assets (dibaca juga oleh modul transaksi dan laporan untuk pilihan barang)
-router.get('/assets',
-    requireAny('sub_asset', 'sub_loan', 'sub_inbound', 'sub_outbound', 'sub_stock_opname', 'sub_report_history', 'sub_report_loan'),
-    assetController.getAllAssets);
+const canReadItems = requireAny('sub_asset', 'sub_loan', 'sub_inbound', 'sub_outbound', 'sub_stock_opname', 'sub_report_history', 'sub_report_loan');
+router.get('/assets', canReadItems, assetController.getAllAssets);
 router.get('/assets/available-for-loan', requireAny('sub_loan'), assetController.getAvailableForLoan);
 router.get('/assets/next-code', requireAny('sub_asset'), assetController.getNextCode);
 router.post('/assets', requireAny('sub_asset'), assetController.createAsset);
 router.put('/assets/:id', requireAny('sub_asset'), assetController.updateAsset);
 router.delete('/assets/:id', requireAny('sub_asset'), assetController.deleteAsset);
+
+// Popup barang: detail, gambar, dan label barcode
+router.get('/assets/by-code/:code', canReadItems, itemController.getByCode);
+router.get('/assets/:id/image', canReadItems, itemController.getImage);
+router.put('/assets/:id/image', requireAny('sub_asset'), imageBody, itemController.saveImage);
+router.delete('/assets/:id/image', requireAny('sub_asset'), itemController.removeImage);
+router.get('/barcodes/pdf', canReadItems, itemController.labelsPdf);
 
 // 3-7. Master data
 [
@@ -74,10 +96,13 @@ router.put('/loans/:id/return', requireAny('sub_loan'), loanController.returnLoa
 // 8b. Inbounds (Barang Masuk / Penerimaan)
 router.get('/inbounds', requireAny('sub_inbound'), inboundController.getAll);
 router.post('/inbounds', requireAny('sub_inbound'), inboundController.create);
+router.delete('/inbounds/:id', requireAny('sub_inbound'), requireAny('admin_modules'), inboundController.remove);
 
 // 9. Outbounds (Barang Keluar)
 router.get('/outbounds', requireAny('sub_outbound'), outboundController.getAll);
+router.get('/outbounds/destinations', requireAny('sub_outbound'), outboundController.getDestinations);
 router.post('/outbounds', requireAny('sub_outbound'), outboundController.create);
+router.delete('/outbounds/:id', requireAny('sub_outbound'), requireAny('admin_modules'), outboundController.remove);
 
 // 10. Meeting Bookings (Pemesanan Ruangan)
 router.get('/bookings', requireAny('sub_booking', 'sub_report_booking'), bookingController.getAll);
@@ -103,6 +128,10 @@ function guardExport(req, res, next) {
 router.get('/reports/history', requireAny('sub_report_history'), reportController.getAssetHistory);
 router.get('/reports/export', guardExport, reportController.exportExcel);
 
+// Pratinjau dan PDF memakai isi yang sama; izin per jenis ada di controllers/reportBuilder.js
+router.get('/reports/preview', pdfController.guard, pdfController.preview);
+router.get('/reports/pdf', pdfController.guard, pdfController.exportPdf);
+
 // 13. User Management
 router.get('/users', requireAny('sub_user_list'), userController.getAllUsers);
 router.post('/users', requireAny('sub_user_list'), userController.createUser);
@@ -116,5 +145,14 @@ router.get('/access/:id', requireAny('sub_access_list', 'sub_user_list'), access
 router.post('/access', requireAny('sub_access_list'), accessController.createAccess);
 router.put('/access/:id', requireAny('sub_access_list'), accessController.updateAccess);
 router.delete('/access/:id', requireAny('sub_access_list'), accessController.deleteAccess);
+
+// 15. Pengaturan modul (hanya admin)
+router.get('/modules', requireAny('admin_modules'), moduleController.getAll);
+router.put('/modules/:key', requireAny('admin_modules'), moduleController.update);
+
+// Pengaturan aplikasi (khusus admin)
+router.put('/settings', requireAny('admin_modules'), settingsController.update);
+router.put('/settings/logo', requireAny('admin_modules'), imageBody, settingsController.saveLogo);
+router.delete('/settings/logo', requireAny('admin_modules'), settingsController.resetLogo);
 
 module.exports = router;

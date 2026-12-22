@@ -4,6 +4,17 @@ const { hashPassword } = require('../middleware/auth');
 
 const MIN_PASSWORD = 6;
 
+/** Divisi yang masih ada (belum dihapus), atau null. */
+async function findLiveRole(accessId) {
+    const id = parseInt(accessId, 10);
+    if (!id) return null;
+    if (isDbConnected()) {
+        const [rows] = await getPool().query('SELECT access_id, divisi, level FROM access_roles WHERE access_id = ? AND is_deleted = 0', [id]);
+        return rows[0] || null;
+    }
+    return _mockAccessRoles.find(r => r.access_id === id && r.is_deleted === 0) || null;
+}
+
 let mockUsersList = [
     {
         user_id: 1,
@@ -81,7 +92,9 @@ async function createUser(req, res) {
     }
 
     try {
-        const accessId = access_id ? parseInt(access_id, 10) : 1;
+        const role = await findLiveRole(access_id);
+        if (!role) return res.status(400).json({ success: false, message: 'Pilih divisi yang masih tersedia!' });
+        const { access_id: accessId, divisi, level } = role;
         const active = is_active !== undefined ? (is_active ? 1 : 0) : 1;
 
         if (isDbConnected()) {
@@ -89,17 +102,6 @@ async function createUser(req, res) {
             const [exist] = await pool.query('SELECT user_id FROM users WHERE username = ?', [username]);
             if (exist.length > 0) {
                 return res.status(400).json({ success: false, message: 'Username sudah digunakan, silakan pilih username lain!' });
-            }
-
-            // Get divisi & level from access_roles
-            let divisi = 'General';
-            let level = 'Staff';
-            if (accessId) {
-                const [roles] = await pool.query('SELECT divisi, level FROM access_roles WHERE access_id = ?', [accessId]);
-                if (roles.length > 0) {
-                    divisi = roles[0].divisi;
-                    level = roles[0].level;
-                }
             }
 
             const sql = `
@@ -112,15 +114,14 @@ async function createUser(req, res) {
             if (mockUsersList.some(u => u.username === username)) {
                 return res.status(400).json({ success: false, message: 'Username sudah digunakan!' });
             }
-            const roleObj = _mockAccessRoles.find(r => r.access_id == accessId) || _mockAccessRoles[0];
             const newUser = {
                 user_id: Date.now(),
                 username,
                 password: await hashPassword(password),
                 name,
                 access_id: accessId,
-                divisi: roleObj ? roleObj.divisi : 'General',
-                level: roleObj ? roleObj.level : 'Staff',
+                divisi,
+                level,
                 is_active: active,
                 created_at: new Date().toISOString()
             };
@@ -144,21 +145,20 @@ async function updateUser(req, res) {
     }
 
     try {
-        const accessId = access_id ? parseInt(access_id, 10) : null;
+        const role = await findLiveRole(access_id);
+        if (!role) return res.status(400).json({ success: false, message: 'Pilih divisi yang masih tersedia!' });
+        const { access_id: accessId, divisi, level } = role;
         const active = is_active !== undefined ? (is_active ? 1 : 0) : 1;
+
+        if (id == 1 && !active) {
+            return res.status(400).json({ success: false, message: 'User Administrator utama tidak boleh dinonaktifkan!' });
+        }
+        if (id == 1 && level !== 'Administrator') {
+            return res.status(400).json({ success: false, message: 'User Administrator utama harus tetap di divisi berlevel Administrator!' });
+        }
 
         if (isDbConnected()) {
             const pool = getPool();
-
-            let divisi = null;
-            let level = null;
-            if (accessId) {
-                const [roles] = await pool.query('SELECT divisi, level FROM access_roles WHERE access_id = ?', [accessId]);
-                if (roles.length > 0) {
-                    divisi = roles[0].divisi;
-                    level = roles[0].level;
-                }
-            }
 
             if (password && password.trim() !== '') {
                 await pool.query(
@@ -177,11 +177,8 @@ async function updateUser(req, res) {
             if (u) {
                 u.name = name;
                 u.access_id = accessId;
-                const roleObj = _mockAccessRoles.find(r => r.access_id == accessId);
-                if (roleObj) {
-                    u.divisi = roleObj.divisi;
-                    u.level = roleObj.level;
-                }
+                u.divisi = divisi;
+                u.level = level;
                 u.is_active = active;
                 if (password && password.trim() !== '') u.password = await hashPassword(password);
             }

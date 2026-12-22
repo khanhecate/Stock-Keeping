@@ -14,7 +14,7 @@ const SYSTEM_MENUS = {
             group: 'Master Data',
             parentKey: 'menu_master',
             items: [
-                { key: 'sub_asset', label: 'Data Aset (Barang)' },
+                { key: 'sub_asset', label: 'Data Barang' },
                 { key: 'sub_category', label: 'Kategori Barang' },
                 { key: 'sub_room', label: 'Ruang Rapat' },
                 { key: 'sub_location', label: 'Lokasi Penyimpanan' },
@@ -28,7 +28,7 @@ const SYSTEM_MENUS = {
             items: [
                 { key: 'sub_loan', label: 'Peminjaman Aset' },
                 { key: 'sub_inbound', label: 'Barang Masuk (Penerimaan)' },
-                { key: 'sub_outbound', label: 'Barang Keluar (Habis Pakai)' },
+                { key: 'sub_outbound', label: 'Barang Keluar' },
                 { key: 'sub_booking', label: 'Booking Ruang Rapat' },
                 { key: 'sub_stock_opname', label: 'Stock Opname' }
             ]
@@ -95,7 +95,7 @@ let mockAccessRoles = [
     },
     {
         access_id: 4,
-        divisi: 'Accounting, FI & MIS',
+        divisi: 'Keuangan & Akuntansi',
         level: 'Staff',
         permissions: [
             'menu_dashboard', 'menu_master', 'menu_laporan',
@@ -135,21 +135,21 @@ let mockAccessRoles = [
     },
     {
         access_id: 8,
-        divisi: 'Collection & Remedial',
+        divisi: 'Sales',
         level: 'Staff',
-        permissions: ['menu_dashboard', 'menu_transaksi', 'sub_booking'],
+        permissions: ['menu_dashboard', 'menu_transaksi', 'sub_loan', 'sub_booking'],
         is_deleted: 0
     },
     {
         access_id: 9,
-        divisi: 'Kepatuhan & Manajemen Risiko',
+        divisi: 'Gudang & Pengiriman',
         level: 'Staff',
-        permissions: ['menu_dashboard', 'menu_laporan', 'sub_report_history'],
+        permissions: ['menu_dashboard', 'menu_master', 'menu_transaksi', 'menu_laporan', 'sub_asset', 'sub_supplier', 'sub_loan', 'sub_inbound', 'sub_outbound', 'sub_stock_opname', 'sub_report_history'],
         is_deleted: 0
     },
     {
         access_id: 10,
-        divisi: 'Marketing Funding',
+        divisi: 'Marketing',
         level: 'Staff',
         permissions: ['menu_dashboard', 'menu_transaksi', 'sub_booking'],
         is_deleted: 0
@@ -300,12 +300,19 @@ async function deleteAccess(req, res) {
         return res.status(400).json({ success: false, message: 'Akses Administrator IT tidak boleh dihapus!' });
     }
 
+    const inUse = n => res.status(400).json({ success: false, message: `Divisi masih dipakai ${n} user aktif. Pindahkan user terlebih dulu!` });
+
     try {
         if (isDbConnected()) {
             const pool = getPool();
+            const [[{ total }]] = await pool.query('SELECT COUNT(*) AS total FROM users WHERE access_id = ? AND is_active = 1', [id]);
+            if (total > 0) return inUse(total);
             await pool.query('UPDATE access_roles SET is_deleted = 1 WHERE access_id = ?', [id]);
             return res.json({ success: true, message: 'Akses berhasil dihapus!' });
         } else {
+            const { _mockUsersList } = require('./userController');
+            const total = _mockUsersList.filter(u => u.access_id == id && u.is_active === 1).length;
+            if (total > 0) return inUse(total);
             const role = mockAccessRoles.find(r => r.access_id == id);
             if (role) role.is_deleted = 1;
             return res.json({ success: true, message: 'Akses berhasil dihapus (Demo)!' });

@@ -1,4 +1,6 @@
 const { getPool, isDbConnected } = require('../config/database');
+const { todayWIB } = require('../utils/rules');
+const COMPANY = require('../public/js/company');
 const ExcelJS = require('exceljs');
 
 async function getAssetHistory(req, res) {
@@ -9,11 +11,12 @@ async function getAssetHistory(req, res) {
             let sql = `
                 SELECT DATE(a.created_at) AS trans_date, a.barcode_code, a.name AS asset_name,
                        'Barang Masuk' AS trans_type,
-                       -- Stok awal = stok sekarang + yang sudah keluar + yang masih dipinjam - yang diterima setelahnya
+                       -- Stok awal = stok sekarang + keluar + masih dipinjam - diterima - selisih stock opname
                        GREATEST(0, a.quantity
                            + IFNULL((SELECT SUM(o2.quantity) FROM outbounds o2 WHERE o2.asset_id = a.asset_id), 0)
                            + IFNULL((SELECT SUM(l2.quantity) FROM loans l2 WHERE l2.asset_id = a.asset_id AND l2.status = 'Dipinjam'), 0)
-                           - IFNULL((SELECT SUM(i2.quantity) FROM inbounds i2 WHERE i2.asset_id = a.asset_id), 0)) AS quantity,
+                           - IFNULL((SELECT SUM(i2.quantity) FROM inbounds i2 WHERE i2.asset_id = a.asset_id), 0)
+                           - IFNULL((SELECT SUM(so2.physical_qty - so2.system_qty) FROM stock_opnames so2 WHERE so2.asset_id = a.asset_id), 0)) AS quantity,
                        IFNULL(l.name, '-') AS location, 'Stok Awal / Registrasi' AS purpose
                 FROM assets a
                 LEFT JOIN locations l ON a.location_id = l.location_id
@@ -31,8 +34,18 @@ async function getAssetHistory(req, res) {
 
                 UNION ALL
 
+                SELECT DATE(so.created_at) AS trans_date, a.barcode_code, a.name AS asset_name,
+                       'Stock Opname' AS trans_type, so.physical_qty - so.system_qty AS quantity, IFNULL(l.name, '-') AS location,
+                       CONCAT('Stok sistem ', so.system_qty, ', fisik ', so.physical_qty, IF(so.notes IS NULL, '', CONCAT(' - ', so.notes))) AS purpose
+                FROM stock_opnames so
+                JOIN assets a ON so.asset_id = a.asset_id
+                LEFT JOIN locations l ON a.location_id = l.location_id
+
+                UNION ALL
+
                 SELECT o.outbound_date AS trans_date, a.barcode_code, a.name AS asset_name,
-                       'Barang Keluar' AS trans_type, o.quantity, IFNULL(l.name, '-') AS location, o.purpose
+                       'Barang Keluar' AS trans_type, o.quantity, IFNULL(l.name, '-') AS location,
+                       CONCAT_WS(' - ', CONCAT('Pelanggan: ', o.customer_name), CONCAT('Tujuan: ', o.destination), CONCAT('SJ: ', o.delivery_number), NULLIF(o.purpose, '')) AS purpose
                 FROM outbounds o
                 JOIN assets a ON o.asset_id = a.asset_id
                 LEFT JOIN locations l ON o.location_id = l.location_id
@@ -47,11 +60,11 @@ async function getAssetHistory(req, res) {
             `;
 
             if (start_date && end_date) {
-                sql = `SELECT * FROM (${sql}) AS history WHERE trans_date BETWEEN ? AND ? ORDER BY trans_date DESC`;
+                sql = `SELECT * FROM (${sql}) AS history WHERE NOT (purpose = 'Stok Awal / Registrasi' AND quantity = 0) AND trans_date BETWEEN ? AND ? ORDER BY trans_date DESC`;
                 const [rows] = await pool.query(sql, [start_date, end_date]);
                 return res.json({ success: true, data: rows });
             } else {
-                sql = `SELECT * FROM (${sql}) AS history ORDER BY trans_date DESC LIMIT 200`;
+                sql = `SELECT * FROM (${sql}) AS history WHERE NOT (purpose = 'Stok Awal / Registrasi' AND quantity = 0) ORDER BY trans_date DESC LIMIT 200`;
                 const [rows] = await pool.query(sql);
                 return res.json({ success: true, data: rows });
             }
@@ -74,7 +87,7 @@ async function exportExcel(req, res) {
     const { type } = req.query; // 'asset', 'loan', 'booking', 'stock'
     try {
         const workbook = new ExcelJS.Workbook();
-        workbook.creator = 'Sistem Inventory Kantor';
+        workbook.creator = COMPANY.name;
         workbook.created = new Date();
 
         const sheet = workbook.addWorksheet('Laporan');
@@ -198,7 +211,7 @@ async function exportExcel(req, res) {
         headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
 
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        res.setHeader('Content-Disposition', `attachment; filename=Laporan_${type || 'Inventory'}_${new Date().toISOString().split('T')[0]}.xlsx`);
+        res.setHeader('Content-Disposition', `attachment; filename=Laporan_${type || 'Inventory'}_${todayWIB()}.xlsx`);
 
         await workbook.xlsx.write(res);
         res.end();

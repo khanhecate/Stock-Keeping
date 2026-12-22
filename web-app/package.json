@@ -1,11 +1,12 @@
 {
   "name": "stockkeeping-web",
   "version": "1.0.0",
-  "description": "StockKeeping Web - sistem inventaris dan booking ruang rapat kantor",
+  "description": "StockKeeping Web - sistem inventaris PT Nusantara Pratama Baja",
   "main": "index.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
+    "import-products": "node scripts/import-products.js",
     "generate-ppt": "node scripts/generate-presentation.js"
   },
   "keywords": [],
@@ -18,6 +19,7 @@
     "exceljs": "^4.4.0",
     "express": "^5.3.0",
     "mysql2": "^3.24.6",
+    "pdfkit": "^0.21.0",
     "pptxgenjs": "^4.0.1"
   }
 }

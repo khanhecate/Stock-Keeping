@@ -5,6 +5,7 @@ require('dotenv').config();
 
 const { initDatabase, isDbConnected } = require('./config/database');
 const apiRoutes = require('./routes/api');
+const { loadSettings } = require('./controllers/settingsController');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -61,5 +62,6 @@ app.listen(PORT, async () => {
     
     // Test DB connection & auto-initialize
     await initDatabase();
+    await loadSettings();
     console.log('==========================================================');
 });

@@ -1,5 +1,6 @@
 const { getPool, isDbConnected } = require('../config/database');
 const { _mockAccessRoles } = require('./accessController');
+const { getDisabledModules } = require('./moduleController');
 const {
     hashPassword, verifyPassword, setSessionCookie, clearSessionCookie, toSessionUser,
     isLocked, recordFailure, clearFailures
@@ -12,9 +13,9 @@ async function findUserForLogin(username) {
             `SELECT u.user_id, u.username, u.password, u.name, u.access_id,
                     IFNULL(a.divisi, u.divisi) AS divisi,
                     IFNULL(a.level, u.level) AS level,
-                    a.permissions
+                    a.permissions, a.access_id AS live_role_id
              FROM users u
-             LEFT JOIN access_roles a ON u.access_id = a.access_id
+             LEFT JOIN access_roles a ON u.access_id = a.access_id AND a.is_deleted = 0
              WHERE u.username = ? AND u.is_active = 1`,
             [username]
         );
@@ -24,7 +25,8 @@ async function findUserForLogin(username) {
     const { _mockUsersList } = require('./userController');
     const u = _mockUsersList.find(x => x.username === username && x.is_active === 1);
     if (!u) return null;
-    const role = _mockAccessRoles.find(r => r.access_id == u.access_id);
+    const role = _mockAccessRoles.find(r => r.access_id == u.access_id && r.is_deleted === 0);
+    u.live_role_id = role ? role.access_id : null;
     return { row: u, permissions: role ? role.permissions : [] };
 }
 
@@ -61,7 +63,7 @@ async function login(req, res) {
         return res.json({
             success: true,
             message: isDbConnected() ? 'Login berhasil!' : 'Login berhasil (Mode Offline/Demo)',
-            user: toSessionUser(found.row, found.permissions),
+            user: toSessionUser(found.row, found.permissions, await getDisabledModules()),
             isOfflineMode: !isDbConnected()
         });
     } catch (err) {
