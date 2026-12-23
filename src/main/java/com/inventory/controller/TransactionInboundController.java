@@ -1,6 +1,7 @@
 package com.inventory.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.inventory.offline.Branding;
 import com.inventory.offline.Sync;
 import com.inventory.util.Session;
 import com.inventory.util.Stock;
@@ -35,7 +36,7 @@ public class TransactionInboundController extends TransactionPage {
             itemRows.setPlace(b == null ? null : b.id(), b == null ? null : b.name());
         });
         column(colDate, t -> dateCell(t, "inbound_date"));
-        column(colNumber, t -> line(t.text("doc_number"), "cell-main"));
+        column(colNumber, t -> lines(numberText(t, "receipt_number", Branding.get().autoReceipt()), t.text("doc_number").isBlank() ? "" : "Dok: " + t.text("doc_number")));
         column(colParty, t -> lines(t.text("supplier_name"), t.text("location_name").isBlank() ? "" : "Disimpan di " + t.text("location_name")));
         column(colBy, t -> line(t.text("received_by"), "cell-main"));
         column(colAction, this::actions);
@@ -53,7 +54,7 @@ public class TransactionInboundController extends TransactionPage {
     }
 
     @Override protected String searchText(Transaction t) {
-        return t.text("doc_number") + " " + t.text("supplier_name") + " " + t.text("location_name") + " " + t.text("received_by") + " " + Ui.longDate(t.text("inbound_date"));
+        return t.text("receipt_number") + " " + t.text("doc_number") + " " + t.text("supplier_name") + " " + t.text("location_name") + " " + t.text("received_by") + " " + Ui.longDate(t.text("inbound_date"));
     }
 
     @Override protected List<String> choicePaths() { return List.of("/assets", "/suppliers", "/locations"); }

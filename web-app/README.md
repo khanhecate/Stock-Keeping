@@ -1,6 +1,6 @@
 # StockKeeping (Versi Web)
 
-Antarmuka web untuk manajemen inventaris kantor, peminjaman aset, barang keluar, dan booking ruang rapat. Memakai database yang sama dengan aplikasi desktop.
+Antarmuka web untuk manajemen inventaris kantor, peminjaman aset, barang keluar, dan booking ruang rapat. Ini versi lengkapnya. Aplikasi Desktop adalah versi lite untuk komputer berspesifikasi rendah dan koneksi yang lambat atau sering terputus (bisa offline sampai 3 hari), dengan database yang sama.
 
 Instalasi lengkap (macOS, Linux, Windows), konfigurasi, dan perbandingan fitur Web vs Desktop ada di [README utama](../README.md).
 
@@ -12,6 +12,11 @@ Instalasi lengkap (macOS, Linux, Windows), konfigurasi, dan perbandingan fitur W
 - Booking ruang rapat dengan pengecekan bentrok jadwal dan persetujuan (`Pending`, `Approved`, `Rejected`).
 - Stok per lokasi (Kantor dan gudang) untuk barang masuk, barang keluar, pindah gudang, dan stock opname.
 - Barang masuk (penerimaan) dari supplier dengan nomor dokumen.
+- Nomor surat otomatis untuk Surat Jalan, Penerimaan Barang, dan Berita Acara Stock Opname. Templatenya diatur di Pengaturan Aplikasi, misalnya `SR(TAHUN)(BULAN)(TANGGAL)(NOMOR URUT)` menjadi `SR20261223001`.
+- Revisi surat jalan: nomor berikutnya sudah terisi di formulir Barang Keluar dan boleh diganti. Mengisi nomor yang sudah ada berarti merevisi surat itu: isinya diganti, stoknya disesuaikan, dan isi lamanya disimpan di tabel `outbound_revisions`.
+- Laporan Stok Barang per periode (1 bulan, 2 bulan, 1 tahun, atau tanggal sendiri) untuk semua atau gudang tertentu: stok awal, masuk, keluar, selisih opname, dan stok akhir. Bisa dicetak atau diunduh sebagai Excel.
+- Kartu stok untuk semua atau beberapa barang sekaligus, bisa disaring barang masuk atau keluar saja, dan stok di bawah atau di atas jumlah tertentu.
+- Label barcode (PDF A4): tinggi barcode diatur dengan penggeser atau angka px di pratinjau (30 sampai 150 px), lebarnya mengikuti.
 - Login, manajemen user, dan hak akses per divisi (checklist modul).
 - Ekspor Excel (aset/stok, peminjaman, booking) dan pratinjau cetak dengan kolom tanda tangan.
 - Mode gelap dan terang.

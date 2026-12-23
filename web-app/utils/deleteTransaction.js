@@ -7,9 +7,9 @@ const { lockStock, mockStock } = require('./stock');
 /**
  * Batalkan pengaruh tiap baris pada stok di lokasinya. sign: -1 untuk barang masuk, +1 untuk barang keluar.
  * Lokasi yang sudah di-opname setelah transaksi dilewati: stoknya sudah mengikuti hitungan fisik.
- * Mengembalikan bagian yang dilewati.
+ * Mengembalikan bagian yang dilewati. allowShort: stok boleh minus sementara karena akan diisi lagi (revisi).
  */
-function reverseStock(rows, stock, sign, countedLater) {
+function reverseStock(rows, stock, sign, countedLater, { allowShort = false } = {}) {
     const skipped = [];
     const reduced = new Map();
     for (const r of rows) {
@@ -27,7 +27,7 @@ function reverseStock(rows, stock, sign, countedLater) {
         }
     }
     const short = [...reduced.values()].filter(x => stock.at(x.assetId, x.locationId) < 0);
-    if (short.length) {
+    if (short.length && !allowShort) {
         const list = short.map(x => `${stock.assets.get(x.assetId).name} masuk ${x.quantity} ke ${stock.name(x.locationId)}, tersisa ${stock.at(x.assetId, x.locationId) + x.quantity}`).join('; ');
         throw new InputError(`Tidak bisa dihapus karena barangnya sudah terpakai: ${list}.`);
     }
@@ -38,6 +38,15 @@ function resultMessage(label, stock, skipped) {
     const names = [...new Set(skipped.map(x => stock.assets.get(x.row.asset_id).name))];
     return `${label} berhasil dihapus dan stok disesuaikan.` +
         (names.length ? ` Stok ${names.join(', ')} tidak diubah karena sudah di-opname setelahnya.` : '');
+}
+
+/** reverseStock untuk baris dari database, termasuk mencatat bagian yang dilewati pada opname sesudahnya. Stoknya belum disimpan. */
+async function reverseInDb(conn, rows, stock, sign, options) {
+    const [opnames] = await conn.query('SELECT asset_id, location_id, created_at FROM stock_opnames WHERE asset_id IN (?) LOCK IN SHARE MODE', [rows.map(r => r.asset_id)]);
+    const skipped = reverseStock(rows, stock, sign, (r, locationId) => opnames.some(o =>
+        o.asset_id === r.asset_id && (o.location_id === null || o.location_id === locationId) && o.created_at > r.created_at), options);
+    for (const x of skipped) await addLateChange(conn, x.row.asset_id, x.locationId, x.row.created_at, x.change);
+    return skipped;
 }
 
 /**
@@ -56,11 +65,8 @@ async function deleteFromDb({ table, idCol, id, sign, label, group }) {
 
         const ids = rows.map(r => r.asset_id);
         const stock = await lockStock(conn, ids, { withDeleted: true });
-        const [opnames] = await conn.query('SELECT asset_id, location_id, created_at FROM stock_opnames WHERE asset_id IN (?) LOCK IN SHARE MODE', [ids]);
-        const skipped = reverseStock(rows, stock, sign, (r, locationId) => opnames.some(o =>
-            o.asset_id === r.asset_id && (o.location_id === null || o.location_id === locationId) && o.created_at > r.created_at));
+        const skipped = await reverseInDb(conn, rows, stock, sign);
         await stock.save(conn);
-        for (const x of skipped) await addLateChange(conn, x.row.asset_id, x.locationId, x.row.created_at, x.change);
         await conn.query(`DELETE FROM ${table} WHERE ${idCol} IN (?)`, [rows.map(r => r[idCol])]);
         await conn.commit();
         return resultMessage(label, stock, skipped);
@@ -101,4 +107,4 @@ function deleteHandler(options) {
     };
 }
 
-module.exports = { deleteHandler };
+module.exports = { deleteHandler, reverseInDb, reverseStock };

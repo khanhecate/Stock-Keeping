@@ -4,6 +4,7 @@ const { getPool, isDbConnected } = require('../config/database');
 const { InputError, BusyError, clean } = require('../utils/items');
 const { isValidDate } = require('../utils/rules');
 const { withStocks } = require('../utils/stock');
+const { withNumberLock } = require('../utils/docNumber');
 const inbound = require('./inboundController');
 const outbound = require('./outboundController');
 
@@ -79,7 +80,7 @@ async function receive(req, res) {
         }
         const hash = crypto.createHash('sha256').update(`${type}|${canonical(payload)}`).digest('hex');
 
-        const result = await outbound.withDeliveryLock(type === 'outbound' && payload.delivery_number, async conn => {
+        const result = await withNumberLock(async conn => {
             // Umur dihitung dari dua waktu jam Desktop, jadi jam komputer yang meleset tidak berpengaruh
             const [[{ now }]] = await conn.query('SELECT UNIX_TIMESTAMP() AS now');
             const recordedAt = Number(now) - ageSec;
@@ -198,12 +199,11 @@ async function process(req, res) {
         const newNumber = clean(number, 100, 'Nomor surat jalan');
         if (date && !isValidDate(date)) throw new InputError('Tanggal tidak valid!');
 
-        const [[preview]] = await getPool().query('SELECT type, payload FROM sync_transactions WHERE sync_id = ?', [id]);
+        const [[preview]] = await getPool().query('SELECT type FROM sync_transactions WHERE sync_id = ?', [id]);
         if (!preview) throw new InputError('Transaksi tidak ditemukan!');
         const isOutbound = preview.type === 'outbound';
-        const lockNumber = isOutbound && (newNumber || JSON.parse(preview.payload).delivery_number);
 
-        const message = await outbound.withDeliveryLock(lockNumber, async conn => {
+        const message = await withNumberLock(async conn => {
             await conn.beginTransaction();
             try {
                 const row = await lockPending(conn, id);

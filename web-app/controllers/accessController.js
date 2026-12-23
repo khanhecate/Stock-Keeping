@@ -27,7 +27,7 @@ const SYSTEM_MENUS = {
             parentKey: 'menu_transaksi',
             items: [
                 { key: 'sub_loan', label: 'Peminjaman Aset' },
-                { key: 'sub_inbound', label: 'Barang Masuk (Penerimaan)' },
+                { key: 'sub_inbound', label: 'Barang Masuk' },
                 { key: 'sub_outbound', label: 'Barang Keluar' },
                 { key: 'sub_booking', label: 'Booking Ruang Rapat' },
                 { key: 'sub_stock_opname', label: 'Stock Opname' }

@@ -18,7 +18,8 @@ import javafx.scene.image.Image;
  */
 public final class Branding {
 
-    public record Info(String appName, String brand, boolean lightTile, Image logo) { }
+    public record Info(String appName, String brand, boolean lightTile, Image logo,
+                       boolean autoDelivery, boolean autoReceipt) { }
 
     private static final String SETTINGS = "/settings", LOGO = "/settings/logo";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -73,6 +74,7 @@ public final class Branding {
             System.err.println("Logo tersimpan tidak bisa dibaca: " + e.getMessage());
         }
         return new Info(settings.path("appName").asText("StockKeeping"), settings.path("brand").asText("Nusatama Baja"),
-                settings.path("logoBackground").asText().equals("light"), logo);
+                settings.path("logoBackground").asText().equals("light"), logo,
+                !settings.path("numberDelivery").asText().isEmpty(), !settings.path("numberInbound").asText().isEmpty());
     }
 }

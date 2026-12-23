@@ -2,7 +2,7 @@ const PDFDocument = require('pdfkit');
 const { getPool, isDbConnected } = require('../config/database');
 const { inspectImage } = require('../utils/image');
 const { parseCount, todayWIB } = require('../utils/rules');
-const { encodeCode128, LABEL_SHEET: SHEET } = require('../public/js/barcode');
+const { encodeCode128, LABEL_SHEET: SHEET, LABEL_SIZE, labelLayout } = require('../public/js/barcode');
 const COMPANY = require('../public/js/company');
 const { withStocks } = require('../utils/stock');
 const { _mockAssets } = require('./assetController');
@@ -96,37 +96,38 @@ async function removeImage(req, res) {
 }
 
 /* ==========================================================================
-   Label barcode (PDF A4, 3 x 8 label per halaman)
+   Label barcode (PDF A4; jumlah label per halaman mengikuti ukurannya)
    ========================================================================== */
 
-const { cols: COLS, rows: ROWS, margin: MARGIN, maxLabels: MAX_LABELS } = SHEET;
-
-function drawLabel(doc, item, x, y, w, h) {
-    const pad = SHEET.pad;
+/** Gambar satu label pada ukuran awal; pembesarannya diatur pemanggil lewat doc.scale(). */
+function drawLabel(doc, item) {
+    const { width: w, height: h, pad } = SHEET.label;
     const inner = w - pad * 2;
-    doc.rect(x, y, w, h).lineWidth(0.4).dash(2, { space: 2 }).stroke('#94a3b8').undash(); // garis potong
+    doc.rect(0, 0, w, h).lineWidth(0.4).dash(2, { space: 2 }).stroke('#94a3b8').undash(); // garis potong
     doc.fillColor('#000000');
 
     // Kode di atas garis, supaya bisa diketik manual kalau barcode tidak terbaca
     doc.font('Helvetica-Bold').fontSize(SHEET.code.size);
     const codeWidth = doc.widthOfString(item.barcode_code);
     if (codeWidth > inner) doc.fontSize(SHEET.code.size * inner / codeWidth);
-    doc.text(item.barcode_code, x + pad, y + SHEET.code.y, { width: inner, align: 'center', lineBreak: false });
+    doc.text(item.barcode_code, pad, SHEET.code.y, { width: inner, align: 'center', lineBreak: false });
 
     const { width, bars } = encodeCode128(item.barcode_code);
     const unit = inner / width;
-    bars.forEach(b => doc.rect(x + pad + b.x * unit, y + SHEET.bars.y, b.w * unit, SHEET.bars.height));
+    bars.forEach(b => doc.rect(pad + b.x * unit, SHEET.bars.y, b.w * unit, SHEET.bars.height));
     doc.fill('#000000');
 
-    doc.font('Helvetica').fontSize(SHEET.name.size).text(item.name, x + pad, y + SHEET.name.y, { width: inner, height: 9, align: 'center', ellipsis: true, lineBreak: true });
-    doc.fontSize(SHEET.company.size).fillColor('#475569').text(COMPANY.name, x + pad, y + SHEET.company.y, { width: inner, align: 'center', lineBreak: false });
+    doc.font('Helvetica').fontSize(SHEET.name.size).text(item.name, pad, SHEET.name.y, { width: inner, height: 9, align: 'center', ellipsis: true, lineBreak: true });
+    doc.fontSize(SHEET.company.size).fillColor('#475569').text(COMPANY.name, pad, SHEET.company.y, { width: inner, align: 'center', lineBreak: false });
 }
 
-/** GET /barcodes/pdf?asset_id=5&copies=3 (tanpa asset_id = semua barang) */
+/** GET /barcodes/pdf?asset_id=5&copies=3&size=50 (tanpa asset_id = semua barang; size = tinggi barcode dalam px) */
 async function labelsPdf(req, res) {
     const copies = parseCount(req.query.copies ?? 1, 1);
     const assetId = req.query.asset_id ? parseCount(req.query.asset_id, 1) : undefined;
     if (copies === null || copies > 100) return res.status(400).json({ success: false, message: 'Jumlah label per barang harus 1 sampai 100!' });
+    const size = parseCount(req.query.size ?? LABEL_SIZE.initial, LABEL_SIZE.min);
+    if (size === null || size > LABEL_SIZE.max) return res.status(400).json({ success: false, message: `Tinggi barcode harus ${LABEL_SIZE.min} sampai ${LABEL_SIZE.max} px!` });
     if (assetId === null) return res.status(400).json({ success: false, message: 'Barang tidak valid!' });
 
     try {
@@ -140,23 +141,29 @@ async function labelsPdf(req, res) {
         }
         const printable = items.filter(i => encodeCode128(i.barcode_code));
         if (printable.length === 0) return res.status(404).json({ success: false, message: 'Tidak ada barang dengan kode barcode yang bisa dicetak!' });
-        if (printable.length * copies > MAX_LABELS) {
-            return res.status(400).json({ success: false, message: `Terlalu banyak label (${printable.length * copies}). Maksimal ${MAX_LABELS} sekali cetak.` });
+        if (printable.length * copies > SHEET.maxLabels) {
+            return res.status(400).json({ success: false, message: `Terlalu banyak label (${printable.length * copies}). Maksimal ${SHEET.maxLabels} sekali cetak.` });
+        }
+        const layout = labelLayout(size);
+        const pages = Math.ceil(printable.length * copies / layout.perPage);
+        if (pages > SHEET.maxPages) {
+            return res.status(400).json({ success: false, message: `Hasilnya ${pages} halaman, maksimal ${SHEET.maxPages}. Kecilkan barcode atau kurangi jumlah label.` });
         }
 
         const labels = printable.flatMap(i => Array(copies).fill(i));
         const doc = new PDFDocument({ size: 'A4', margin: 0, info: { Title: 'Label Barcode', Author: COMPANY.name } });
-        const w = (doc.page.width - MARGIN * 2) / COLS;
-        const h = (doc.page.height - MARGIN * 2) / ROWS;
 
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `attachment; filename="barcode-${assetId ? `barang-${assetId}` : 'semua-barang'}-${todayWIB()}.pdf"`);
         res.setHeader('X-Skipped-Items', String(items.length - printable.length));
         doc.pipe(res);
         labels.forEach((item, i) => {
-            const slot = i % (COLS * ROWS);
+            const slot = i % layout.perPage;
             if (i > 0 && slot === 0) doc.addPage();
-            drawLabel(doc, item, MARGIN + (slot % COLS) * w, MARGIN + Math.floor(slot / COLS) * h, w, h);
+            const { x, y } = layout.position(slot);
+            doc.save().translate(x, y).scale(layout.scale);
+            drawLabel(doc, item);
+            doc.restore();
         });
         doc.end();
     } catch (err) {

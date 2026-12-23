@@ -10,7 +10,7 @@ const ALL_MENUS = [
     { key: 'statuses', label: 'Status Inventaris', group: 'Master Data', desc: 'Mengelola label status ketersediaan barang' },
     { key: 'suppliers', label: 'Supplier / Vendor', group: 'Master Data', desc: 'Mengelola kontak rekanan penyedia barang' },
     { key: 'loans', label: 'Peminjaman Aset', group: 'Operasional', desc: 'Mencatat peminjaman dan pengembalian aset oleh PIC' },
-    { key: 'outbounds', label: 'Barang Keluar (Outbound)', group: 'Operasional', desc: 'Mencatat pengeluaran barang habis pakai (ATK)' },
+    { key: 'outbounds', label: 'Barang Keluar', group: 'Operasional', desc: 'Mencatat pengeluaran barang habis pakai (ATK)' },
     { key: 'bookings', label: 'Booking Ruang Rapat', group: 'Operasional', desc: 'Reservasi ruang rapat kantor & cek jadwal bentrok' },
     { key: 'stock-opname', label: 'Stock Opname', group: 'Operasional', desc: 'Melakukan audit fisik stok dan penyesuaian riil' },
     { key: 'reports', label: 'Laporan & Cetak Dokumen', group: 'Pelaporan', desc: 'Melihat rekap histori, ekspor Excel, dan cetak PDF' },

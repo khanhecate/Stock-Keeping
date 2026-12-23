@@ -82,6 +82,13 @@ public abstract class TransactionPage {
     protected abstract boolean validateFields();
     protected abstract Map<String, Object> payload();
 
+    /** Kirim atau simpan ke antrean; dijalankan di luar thread tampilan. */
+    protected Sync.Saved submit(Map<String, Object> payload, List<Map<String, Object>> display) throws ApiException {
+        return Sync.submit(type(), payload, display);
+    }
+    /** Barang yang bisa dipilih beserta stoknya. */
+    protected List<JsonNode> itemChoices(JsonNode assets) { return toList(assets); }
+
     protected void setup() {
         saveText = btnSave.getText();
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
@@ -130,6 +137,11 @@ public abstract class TransactionPage {
         l.getStyleClass().add(style);
         if (text != null && text.length() > 28) l.setTooltip(new Tooltip(text));
         return l;
+    }
+
+    /** Nomor otomatis dibuat server, jadi yang masih menunggu di komputer ini belum punya. */
+    protected static String numberText(Transaction t, String key, boolean auto) {
+        return t.text(key).isBlank() && t.queued != null && auto ? "Dibuat saat terkirim" : t.text(key);
     }
 
     protected static Node lines(String main, String sub) {
@@ -318,7 +330,7 @@ public abstract class TransactionPage {
         setBusy(true);
         Navigator.setLeaveGuard(() -> Ui.confirmRisky("Penyimpanan belum selesai",
                 "Kalau halaman ini ditinggalkan, periksa riwayat dan halaman Belum Terkirim untuk memastikan transaksinya tersimpan.", "Tinggalkan"));
-        ApiClient.run(() -> Sync.submit(type(), payload, display), result -> {
+        ApiClient.run(() -> submit(payload, display), result -> {
             Navigator.setLeaveGuard(null);
             closeForm();
             saved(result);
@@ -340,8 +352,13 @@ public abstract class TransactionPage {
     private void refreshStock() {
         ApiClient.run(() -> Sync.read(List.of("/assets"), false), snap -> {
             itemRows.setOffline(snap.offline());
-            itemRows.refreshStock(toList(snap.get("/assets")));
+            itemRows.refreshStock(itemChoices(snap.get("/assets")));
         }, e -> { });
+    }
+
+    protected void setSaveText(String text) {
+        saveText = text;
+        btnSave.setText(text);
     }
 
     private void setBusy(boolean busy) {

@@ -31,8 +31,8 @@ function readItems(raw) {
 }
 
 /** Pesan hasil simpan; barang yang sudah di-opname setelah dicatat stoknya tidak diubah. */
-function savedMessage(label, count, skipped) {
-    return `${label} ${count} barang berhasil dicatat!` +
+function savedMessage(label, count, skipped, number) {
+    return `${label} ${count} barang berhasil dicatat!${number ? ` Nomor: ${number}.` : ''}` +
         (skipped.length ? ` Stok ${skipped.join(', ')} tidak diubah karena sudah di-opname setelah transaksi ini dicatat.` : '');
 }
 

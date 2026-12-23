@@ -5,6 +5,7 @@ const { inspectImage } = require('../utils/image');
 const { parseCount } = require('../utils/rules');
 const { InputError } = require('../utils/items');
 const COMPANY = require('../public/js/company');
+const { check } = require('../public/js/numbering');
 
 const DEFAULT_LOGO = { mime: 'image/png', image: fs.readFileSync(path.join(__dirname, '../public/img/logo.png')) };
 
@@ -15,6 +16,13 @@ const text = (label, max, required = false) => value => {
     const clean = String(value ?? '').replace(/\s+/g, ' ').trim();
     if (required && !clean) throw new InputError(`${label} wajib diisi!`);
     if (clean.length > max) throw new InputError(`${label} maksimal ${max} karakter!`);
+    return clean;
+};
+
+const numberTemplate = label => value => {
+    const clean = String(value ?? '').replace(/\s+/g, ' ').trim();
+    const problem = check(clean);
+    if (problem) throw new InputError(`Template nomor ${label}: ${problem}!`);
     return clean;
 };
 
@@ -30,6 +38,9 @@ const FIELDS = {
     signerRole: text('Jabatan penanda tangan', 40, true),
     signerName: text('Nama penanda tangan', 50),
     deliveryNote: text('Catatan Surat Jalan', 300),
+    numberDelivery: numberTemplate('Surat Jalan'),
+    numberInbound: numberTemplate('Barang Masuk'),
+    numberOpname: numberTemplate('Berita Acara Stock Opname'),
     logoBackground: value => {
         if (!['dark', 'light'].includes(value)) throw new InputError('Latar ikon tidak valid!');
         return value;

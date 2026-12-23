@@ -1,9 +1,10 @@
 const { getPool, isDbConnected } = require('../config/database');
 const { todayWIB, isValidDate, parseCount } = require('../utils/rules');
-const { InputError, clean, readItems, savedMessage } = require('../utils/items');
+const { InputError, BusyError, clean, readItems, savedMessage } = require('../utils/items');
 const { countedAfter, addLateChange } = require('../utils/opname');
 const { lockStock, mockStock, requireLocation } = require('../utils/stock');
 const { deleteHandler } = require('../utils/deleteTransaction');
+const { nextNumber, withNumberLock } = require('../utils/docNumber');
 const { _mockAssets } = require('./assetController');
 const { _mockSuppliers } = require('./supplierController');
 const { _mockLocations } = require('./locationController');
@@ -21,9 +22,9 @@ async function getAll(req, res) {
                  JOIN assets a ON i.asset_id = a.asset_id
                  LEFT JOIN suppliers s ON i.supplier_id = s.supplier_id
                  LEFT JOIN locations l ON i.location_id = l.location_id
-                 WHERE a.name LIKE ? OR a.barcode_code LIKE ? OR s.name LIKE ? OR i.doc_number LIKE ? OR l.name LIKE ?
+                 WHERE a.name LIKE ? OR a.barcode_code LIKE ? OR s.name LIKE ? OR i.doc_number LIKE ? OR i.receipt_number LIKE ? OR l.name LIKE ?
                  ORDER BY i.inbound_date DESC, IFNULL(i.batch_id, i.inbound_id) DESC, i.inbound_id ASC`,
-                [q, q, q, q, q]
+                [q, q, q, q, q, q]
             );
             return res.json({ success: true, data: rows });
         }
@@ -65,15 +66,16 @@ async function save(conn, body, { recordedAt = null, userName = null } = {}) {
     checkItems(r.items, stock.assets);
     const place = receiver(stock, body);
     const counted = await countedAfter(conn, ids, recordedAt);
+    const number = await nextNumber(conn, 'inbound', r.date);
 
     let batchId = null;
     const skipped = [];
     for (const item of r.items) {
         const locationId = place(item);
         const [result] = await conn.query(
-            `INSERT INTO inbounds (batch_id, asset_id, supplier_id, location_id, quantity, inbound_date, doc_number, notes, received_by, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, IFNULL(FROM_UNIXTIME(?), CURRENT_TIMESTAMP))`,
-            [batchId, item.assetId, r.supplierId, locationId, item.quantity, r.date, r.docNumber, item.note, userName, recordedAt]);
+            `INSERT INTO inbounds (batch_id, asset_id, supplier_id, location_id, quantity, inbound_date, doc_number, receipt_number, notes, received_by, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, IFNULL(FROM_UNIXTIME(?), CURRENT_TIMESTAMP))`,
+            [batchId, item.assetId, r.supplierId, locationId, item.quantity, r.date, r.docNumber, number, item.note, userName, recordedAt]);
         if (batchId === null) {
             batchId = result.insertId;
             await conn.query('UPDATE inbounds SET batch_id = ? WHERE inbound_id = ?', [batchId, batchId]);
@@ -86,7 +88,7 @@ async function save(conn, body, { recordedAt = null, userName = null } = {}) {
         }
     }
     await stock.save(conn);
-    return { batchId, message: savedMessage('Penerimaan', r.items.length, skipped) };
+    return { batchId, message: savedMessage('Penerimaan', r.items.length, skipped, number) };
 }
 
 /** Lokasi penerima tiap barang. Kiriman Desktop lama tidak menyebut lokasi: pakai lokasi utama barangnya. */
@@ -102,18 +104,18 @@ async function create(req, res) {
     const receivedBy = req.user ? req.user.name : null;
     try {
         if (isDbConnected()) {
-            const conn = await getPool().getConnection();
-            try {
+            const saved = await withNumberLock(async conn => {
                 await conn.beginTransaction();
-                const saved = await save(conn, body, { userName: receivedBy });
-                await conn.commit();
-                return res.json({ success: true, message: saved.message, id: saved.batchId });
-            } catch (txErr) {
-                await conn.rollback();
-                throw txErr;
-            } finally {
-                conn.release();
-            }
+                try {
+                    const result = await save(conn, body, { userName: receivedBy });
+                    await conn.commit();
+                    return result;
+                } catch (txErr) {
+                    await conn.rollback();
+                    throw txErr;
+                }
+            });
+            return res.json({ success: true, message: saved.message, id: saved.batchId });
         }
 
         // Mode demo
@@ -123,6 +125,7 @@ async function create(req, res) {
         const stock = mockStock(_mockAssets, _mockLocations);
         checkItems(r.items, stock.assets);
         const place = receiver(stock, body);
+        const number = await nextNumber(null, 'inbound', r.date, n => mockInbounds.some(i => i.receipt_number === n));
         const batchId = Date.now();
         mockInbounds.unshift(...r.items.map((item, i) => {
             const asset = stock.assets.get(item.assetId);
@@ -131,13 +134,14 @@ async function create(req, res) {
             return {
                 inbound_id: batchId + i, batch_id: batchId, asset_id: item.assetId, asset_name: asset.name, barcode_code: asset.barcode_code,
                 unit: asset.unit, location_id: locationId, location_name: stock.name(locationId), supplier_name: supplier ? supplier.name : null, quantity: item.quantity, inbound_date: r.date,
-                doc_number: r.docNumber, notes: item.note, received_by: receivedBy
+                doc_number: r.docNumber, receipt_number: number, notes: item.note, received_by: receivedBy
             };
         }));
         await stock.save(null);
-        return res.json({ success: true, message: `Penerimaan ${r.items.length} barang berhasil dicatat (Demo)!`, id: batchId });
+        return res.json({ success: true, message: `Penerimaan ${r.items.length} barang berhasil dicatat (Demo)!${number ? ` Nomor: ${number}.` : ''}`, id: batchId });
     } catch (err) {
         if (err instanceof InputError) return res.status(400).json({ success: false, message: err.message });
+        if (err instanceof BusyError) return res.status(503).json({ success: false, message: err.message });
         console.error('Inbound error:', err);
         return res.status(500).json({ success: false, message: 'Gagal mencatat penerimaan barang.' });
     }

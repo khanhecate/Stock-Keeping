@@ -188,3 +188,7 @@
 .report-header.with-logo { position: relative; min-height: 64px; padding-inline: 68px; }
 .report-header p { text-wrap: balance; }
 .report-header.with-logo img { position: absolute; left: 0; top: 0; width: 64px; height: 64px; object-fit: contain; }
+
+.report-section { margin-top: 22px; }
+.report-section .report-meta:first-child { font-weight: 700; }
+.report-section .report-meta + .table-responsive { margin-top: 8px; }

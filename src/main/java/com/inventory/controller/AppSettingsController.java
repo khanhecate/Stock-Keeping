@@ -34,7 +34,8 @@ public class AppSettingsController {
     @FXML private ScrollPane scroll;
     @FXML private Node content;
     @FXML private TextInputControl txtName, txtBrand, txtTagline, txtAppName, txtPhone, txtWebsite, txtAddress,
-            txtSignerRole, txtSignerName, txtDeliveryNote, txtLowStock;
+            txtSignerRole, txtSignerName, txtDeliveryNote, txtLowStock,
+            txtNumberDelivery, txtNumberInbound, txtNumberOpname;
     @FXML private CheckBox chkLetterheadLogo;
     @FXML private RadioButton radDark, radLight;
     @FXML private Button btnChooseLogo, btnResetLogo, btnSave;
@@ -57,6 +58,9 @@ public class AppSettingsController {
         fields.put("signerName", txtSignerName);
         fields.put("deliveryNote", txtDeliveryNote);
         fields.put("lowStock", txtLowStock);
+        fields.put("numberDelivery", txtNumberDelivery);
+        fields.put("numberInbound", txtNumberInbound);
+        fields.put("numberOpname", txtNumberOpname);
         Navigator.setLeaveGuard(() -> saved == null || saved.equals(values())
                 || Ui.confirmRisky("Perubahan belum disimpan", "Kalau halaman ini ditinggalkan, perubahannya hilang.", "Tinggalkan"));
         load();

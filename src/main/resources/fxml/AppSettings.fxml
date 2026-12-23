@@ -58,6 +58,17 @@
                 </VBox>
                 <CheckBox fx:id="chkLetterheadLogo" text="Tampilkan logo di kop Surat Jalan dan laporan" />
             </VBox>
+            <VBox spacing="14.0" styleClass="card">
+                <Label styleClass="section-title" text="Nomor Surat Otomatis" />
+                <Label styleClass="field-hint" wrapText="true" minHeight="-Infinity" text="Susun dari huruf, angka, dan kode: (TAHUN), (BULAN), (BULAN ROMAWI), (TANGGAL), dan (NOMOR URUT) yang wajib ada. Contoh: SR(TAHUN)(BULAN)(TANGGAL)(NOMOR URUT) menjadi SR20261223001. Untuk lima digit, tulis (NOMOR URUT 5)." />
+                <GridPane hgap="16.0" vgap="14.0">
+                    <columnConstraints><ColumnConstraints percentWidth="50.0" /><ColumnConstraints percentWidth="50.0" /></columnConstraints>
+                    <VBox spacing="6.0"><Label styleClass="field-label" text="Surat Jalan" /><TextField fx:id="txtNumberDelivery" promptText="Kosong = tidak otomatis" accessibleText="Template nomor Surat Jalan" /></VBox>
+                    <VBox spacing="6.0" GridPane.columnIndex="1"><Label styleClass="field-label" text="Penerimaan Barang" /><TextField fx:id="txtNumberInbound" promptText="Kosong = tidak otomatis" accessibleText="Template nomor Penerimaan Barang" /></VBox>
+                    <VBox spacing="6.0" GridPane.rowIndex="1"><Label styleClass="field-label" text="Berita Acara Stock Opname" /><TextField fx:id="txtNumberOpname" promptText="Kosong = tidak otomatis" accessibleText="Template nomor Berita Acara Stock Opname" /></VBox>
+                </GridPane>
+                <Label styleClass="field-hint" wrapText="true" minHeight="-Infinity" text="Nomor urut mulai lagi dari 1 saat bagian tanggal di nomornya berganti. Surat yang sudah dibuat tidak berubah." />
+            </VBox>
             <HBox alignment="CENTER_RIGHT">
                 <Button fx:id="btnSave" onAction="#handleSave" styleClass="btn-primary" text="Simpan Pengaturan">
                     <graphic><IconView name="save" size="16" color="#ffffff" /></graphic>

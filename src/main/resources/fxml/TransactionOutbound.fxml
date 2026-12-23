@@ -23,7 +23,7 @@
         <TableView fx:id="table" styleClass="multi-line" VBox.vgrow="ALWAYS">
             <columns>
                 <TableColumn fx:id="colDate" minWidth="100.0" prefWidth="105.0" maxWidth="130.0" text="Tanggal" />
-                <TableColumn fx:id="colNumber" minWidth="110.0" prefWidth="130.0" text="No. Surat Jalan" />
+                <TableColumn fx:id="colNumber" minWidth="140.0" prefWidth="160.0" text="No. Surat Jalan" />
                 <TableColumn fx:id="colParty" minWidth="150.0" prefWidth="210.0" text="Kepada" />
                 <TableColumn fx:id="colItems" minWidth="200.0" prefWidth="270.0" text="Barang" />
                 <TableColumn fx:id="colAction" minWidth="92.0" prefWidth="92.0" maxWidth="92.0" text="Aksi" />
@@ -33,8 +33,9 @@
 
     <!-- FORMULIR -->
     <VBox fx:id="paneForm" spacing="16.0" visible="false" managed="false">
-        <Label styleClass="form-title" text="Catat Barang Keluar" />
+        <Label fx:id="lblFormTitle" styleClass="form-title" text="Catat Barang Keluar" />
         <Banner fx:id="formBanner" />
+        <Banner fx:id="reviseBanner" />
         <ScrollPane fx:id="formScroll" fitToWidth="true" hbarPolicy="NEVER" styleClass="plain-scroll" VBox.vgrow="ALWAYS">
             <VBox fx:id="formBody" spacing="16.0">
                 <fx:define><ToggleGroup fx:id="sendTo" /></fx:define>
@@ -49,8 +50,9 @@
                         <Label fx:id="errDate" styleClass="field-error" visible="false" managed="false" wrapText="true" />
                     </VBox>
                     <VBox spacing="6.0" GridPane.columnIndex="1">
-                        <Label styleClass="field-label" text="Nomor Surat Jalan (opsional)" />
+                        <Label styleClass="field-label" text="Nomor Surat Jalan" />
                         <TextField fx:id="txtNumber" accessibleText="Nomor surat jalan" promptText="Contoh: SJ-2026-041" />
+                        <Label styleClass="field-hint" wrapText="true" minHeight="-Infinity" text="Terisi otomatis dan boleh diganti. Isi nomor yang sudah ada untuk merevisi suratnya." />
                     </VBox>
                     <VBox spacing="6.0" GridPane.rowIndex="1">
                         <Label styleClass="field-label" text="Dikirim Dari" />

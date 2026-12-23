@@ -196,11 +196,25 @@ async function ensureSync(p) {
     }
 }
 
-/** Stok per lokasi (migrations/014). Isinya aman diulang, jadi file yang sama dijalankan tiap server menyala. */
-async function ensureStockLocations(p) {
-    const sql = fs.readFileSync(path.join(__dirname, '../database/migrations/014_stock_per_location.sql'), 'utf8').replace(/^--.*$/gm, '');
+/** Jalankan satu file migrasi yang isinya aman diulang. */
+async function runMigration(p, file) {
+    const sql = fs.readFileSync(path.join(__dirname, '../database/migrations', file), 'utf8').replace(/^--.*$/gm, '');
+    for (const statement of sql.split(';').map(s => s.trim()).filter(Boolean)) await p.query(statement);
+}
+
+async function ensureDocumentNumbers(p) {
     try {
-        for (const statement of sql.split(';').map(s => s.trim()).filter(Boolean)) await p.query(statement);
+        await runMigration(p, '015_document_numbers.sql');
+    } catch (e) {
+        // Tanpa tabel ini barang masuk dan keluar tidak bisa disimpan
+        throw new Error(`Penyiapan nomor surat otomatis gagal: ${e.message}`);
+    }
+}
+
+/** Stok per lokasi (migrations/014), dijalankan tiap server menyala. */
+async function ensureStockLocations(p) {
+    try {
+        await runMigration(p, '014_stock_per_location.sql');
     } catch (e) {
         // Tanpa tabel ini stok tidak bisa dicatat dengan benar, jadi server tidak boleh lanjut memakai database
         throw new Error(`Penyiapan stok per lokasi gagal: ${e.message}`);
@@ -260,6 +274,7 @@ async function initDatabase() {
         await ensureAppSettings(p);
         await ensureSync(p);
         await ensureStockLocations(p);
+        await ensureDocumentNumbers(p);
         return true;
     } catch (err) {
         isConnected = false;

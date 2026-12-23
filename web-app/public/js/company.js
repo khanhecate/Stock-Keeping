@@ -16,6 +16,10 @@ const COMPANY = {
     lowStock: 2, // stok <= angka ini dihitung menipis
     signerRole: 'Kepala Gudang', // "Mengetahui" di semua laporan selain Surat Jalan
     signerName: '', // kosong = garis untuk ditulis tangan
+    // Template nomor otomatis (lihat numbering.js); kosong = tidak otomatis
+    numberDelivery: 'SR(TAHUN)(BULAN)(TANGGAL)(NOMOR URUT)',
+    numberInbound: 'BM(TAHUN)(BULAN)(TANGGAL)(NOMOR URUT)',
+    numberOpname: 'SO(TAHUN)(BULAN)(TANGGAL)(NOMOR URUT)',
     deliveryNote: 'Barang diterima dalam keadaan baik dan jumlah sesuai. Periksa barang sebelum menandatangani.'
 };
 

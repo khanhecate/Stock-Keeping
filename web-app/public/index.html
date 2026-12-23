@@ -49,13 +49,16 @@
         <!-- ============================================================== -->
         <!-- SIDEBAR NAVIGATION -->
         <!-- ============================================================== -->
-        <aside class="sidebar">
+        <aside class="sidebar" id="sidebar" aria-label="Menu">
             <div class="sidebar-header">
                 <div class="brand-icon" data-logo-tile><img src="/api/settings/logo" alt="" width="40" height="40" data-app-logo></div>
                 <div class="brand-text">
                     <h2 data-company="appName">StockKeeping</h2>
                     <span data-company="brand">Nusatama Baja</span>
                 </div>
+                <button type="button" class="menu-close" id="menuClose" aria-label="Tutup menu">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                </button>
             </div>
 
             <nav class="sidebar-nav">
@@ -106,7 +109,7 @@
                     </a>
                     <a class="nav-item" data-view="inbounds" data-perm="sub_inbound">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M12 12v6"/><path d="m9 15 3 3 3-3"/></svg>
-                        Barang Masuk (Penerimaan)
+                        Barang Masuk
                     </a>
                     <a class="nav-item" data-view="outbounds" data-perm="sub_outbound">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 22V12m4 5h6m-1-4V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.729l7 4a2 2 0 0 0 2 .001l1.675-.955M3.29 7L12 12l8.71-5M7.5 4.27l8.997 5.148"/></svg>
@@ -174,14 +177,18 @@
                 </button>
             </div>
         </aside>
+        <div class="menu-backdrop" id="menuBackdrop"></div>
 
         <!-- ============================================================== -->
         <!-- MAIN CONTENT WRAPPER -->
         <!-- ============================================================== -->
-        <div class="main-wrapper">
+        <div class="main-wrapper" id="mainWrapper">
             <!-- TOPBAR -->
             <header class="topbar">
                 <div class="topbar-left">
+                    <button type="button" class="btn-icon menu-open" id="menuOpen" aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+                    </button>
                     <div class="page-title-group">
                         <h1 id="pageTitle">Dashboard Utama</h1>
                         <p id="pageDesc">Ringkasan operasional dan status inventaris terkini</p>
@@ -198,8 +205,8 @@
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" x2="12" y1="1" y2="3"/><line x1="12" x2="12" y1="21" y2="23"/><line x1="4.22" x2="5.64" y1="4.22" y2="5.64"/><line x1="18.36" x2="19.78" y1="18.36" y2="19.78"/><line x1="1" x2="3" y1="12" y2="12"/><line x1="21" x2="23" y1="12" y2="12"/><line x1="4.22" x2="5.64" y1="19.78" y2="18.36"/><line x1="18.36" x2="19.78" y1="5.64" y2="4.22"/></svg>
                     </button>
 
-                    <button class="btn btn-primary" onclick="openAddAssetModal()" data-need="sub_asset">
-                        <span>+ Tambah Barang</span>
+                    <button class="btn btn-primary" onclick="openAddAssetModal()" data-need="sub_asset" aria-label="Tambah Barang">
+                        <span>+<span class="btn-label"> Tambah Barang</span></span>
                     </button>
                 </div>
             </header>
@@ -322,6 +329,9 @@
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                                     <input type="text" id="searchAssetInput" placeholder="Cari nama barang, barcode, kategori..." oninput="loadAssetsData()">
                                 </div>
+                                <select id="filterAssetLocation" class="form-control toolbar-filter" aria-label="Filter lokasi" onchange="showAssets()">
+                                    <option value="">Semua Lokasi</option>
+                                </select>
                                 <div class="toolbar-actions">
                                     <button class="btn btn-primary" onclick="openAddAssetModal()">
                                         + Tambah Barang Baru
@@ -538,7 +548,7 @@
                                         <tr>
                                             <th>No</th>
                                             <th>Tanggal</th>
-                                            <th>No. Dokumen</th>
+                                            <th>No. Penerimaan</th>
                                             <th>Supplier</th>
                                             <th>Barang</th>
                                             <th>Diterima Oleh</th>
@@ -691,10 +701,10 @@
                         <div class="card" style="margin-bottom:0;" data-report-perm="sub_report_history">
                             <div class="card-body">
                                 <h4>Laporan Stok Barang</h4>
-                                <p style="font-size:12.5px; color:var(--text-muted); margin:6px 0 16px;">Posisi stok semua barang pada tanggal cetak.</p>
+                                <p style="font-size:12.5px; color:var(--text-muted); margin:6px 0 16px;">Stok awal, masuk, keluar, dan stok akhir per periode, untuk semua atau gudang tertentu.</p>
                                 <div style="display:flex; gap:8px;">
-                                    <button class="btn btn-secondary btn-sm" onclick="triggerExcelExport('asset')"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5M8 13h2m4 0h2m-8 4h2m4 0h2"/></svg> Excel</button>
-                                    <button class="btn btn-primary btn-sm" onclick="openPrintPreviewModal('stock')"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect width="12" height="8" x="6" y="14" rx="1"/></svg> Cetak Fisik</button>
+                                    <button class="btn btn-secondary btn-sm" onclick="openDocModal('stock', true)"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5M8 13h2m4 0h2m-8 4h2m4 0h2"/></svg> Excel</button>
+                                    <button class="btn btn-primary btn-sm" onclick="openDocModal('stock')"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect width="12" height="8" x="6" y="14" rx="1"/></svg> Cetak Fisik</button>
                                 </div>
                             </div>
                         </div>
@@ -703,7 +713,7 @@
                         <div class="card" style="margin-bottom:0;" data-report-perm="sub_report_history">
                             <div class="card-body">
                                 <h4>Kartu Stok Barang</h4>
-                                <p style="font-size:12.5px; color:var(--text-muted); margin:6px 0 16px;">Riwayat masuk, keluar, dan saldo berjalan untuk satu barang.</p>
+                                <p style="font-size:12.5px; color:var(--text-muted); margin:6px 0 16px;">Riwayat masuk, keluar, dan saldo berjalan untuk semua atau beberapa barang.</p>
                                 <div style="display:flex; gap:8px;">
                                     <button class="btn btn-primary btn-sm" onclick="openDocModal('card')"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect width="12" height="8" x="6" y="14" rx="1"/></svg> Cetak Fisik</button>
                                 </div>
@@ -896,6 +906,39 @@
                                     <textarea id="set-deliveryNote" data-setting="deliveryNote" class="form-control" maxlength="300"></textarea>
                                 </div>
                                 <label class="set-check"><input type="checkbox" id="set-letterheadLogo" data-setting="letterheadLogo"> Tampilkan ikon di kop laporan dan Surat Jalan</label>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header"><h3>Nomor Surat Otomatis</h3></div>
+                            <div class="card-body">
+                                <p>Susun nomor dari huruf, angka, dan kode di bawah ini. Kosongkan template untuk mematikan nomor otomatis.</p>
+                                <ul class="number-codes" id="numberCodes">
+                                    <li><code>(TAHUN)</code> 2026</li>
+                                    <li><code>(BULAN)</code> 12</li>
+                                    <li><code>(BULAN ROMAWI)</code> XII</li>
+                                    <li><code>(TANGGAL)</code> 23</li>
+                                    <li><code>(NOMOR URUT)</code> 001, wajib ada</li>
+                                    <li><code>(NOMOR URUT 5)</code> 00001, lima digit</li>
+                                </ul>
+                                <p class="set-hint">Nomor urut mulai lagi dari 1 saat bagian tanggal di nomornya berganti: setiap hari kalau memakai (TANGGAL), setiap bulan kalau hanya sampai (BULAN). Surat yang sudah dibuat tidak berubah.</p>
+                                <div class="form-group">
+                                    <label for="set-numberDelivery">Surat Jalan</label>
+                                    <input type="text" id="set-numberDelivery" data-setting="numberDelivery" data-number-template class="form-control" maxlength="60" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="numberCodes set-numberDelivery-hint set-numberDelivery-out">
+                                    <output class="number-out" id="set-numberDelivery-out" for="set-numberDelivery"></output>
+                                    <small class="set-hint" id="set-numberDelivery-hint">Dipakai kalau nomor surat jalan dikosongkan saat mencatat Barang Keluar.</small>
+                                </div>
+                                <div class="form-group">
+                                    <label for="set-numberInbound">Penerimaan Barang</label>
+                                    <input type="text" id="set-numberInbound" data-setting="numberInbound" data-number-template class="form-control" maxlength="60" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="numberCodes set-numberInbound-hint set-numberInbound-out">
+                                    <output class="number-out" id="set-numberInbound-out" for="set-numberInbound"></output>
+                                    <small class="set-hint" id="set-numberInbound-hint">Selalu diberikan ke setiap Barang Masuk. Nomor dokumen dari supplier tetap dicatat terpisah.</small>
+                                </div>
+                                <div class="form-group">
+                                    <label for="set-numberOpname">Berita Acara Stock Opname</label>
+                                    <input type="text" id="set-numberOpname" data-setting="numberOpname" data-number-template class="form-control" maxlength="60" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="numberCodes set-numberOpname-hint set-numberOpname-out">
+                                    <output class="number-out" id="set-numberOpname-out" for="set-numberOpname"></output>
+                                    <small class="set-hint" id="set-numberOpname-hint">Diberikan saat berita acara satu periode pertama kali dibuka, lalu tetap sama saat dicetak ulang.</small>
+                                </div>
                             </div>
                         </div>
                         <div class="set-save"><button type="submit" class="btn btn-primary" id="btnSaveSettings">Simpan Pengaturan</button></div>
@@ -1095,7 +1138,7 @@
                                                 </label>
                                                 <label class="perm-checkbox-item">
                                                     <input type="checkbox" value="sub_inbound" class="perm-check">
-                                                    <span>Barang Masuk (Penerimaan)</span>
+                                                    <span>Barang Masuk</span>
                                                 </label>
                                                 <label class="perm-checkbox-item">
                                                     <input type="checkbox" value="sub_outbound" class="perm-check">
@@ -1448,7 +1491,7 @@
                             <input type="date" id="inboundDate" class="form-control" required>
                         </div>
                         <div class="form-group">
-                            <label for="inboundDoc">No. Dokumen (Surat Jalan / Faktur)</label>
+                            <label for="inboundDoc">No. Dokumen Supplier (Surat Jalan / Faktur)</label>
                             <input type="text" id="inboundDoc" class="form-control" maxlength="100">
                         </div>
                     </div>
@@ -1546,7 +1589,7 @@
                     <div class="form-group">
                         <label for="labelCopies">Jumlah label per barang *</label>
                         <input type="number" id="labelCopies" class="form-control" min="1" max="100" step="1" value="1" required>
-                        <small style="color:var(--text-muted);">Hasilnya PDF A4, 24 label per halaman.</small>
+                        <small style="color:var(--text-muted);">Hasilnya PDF A4. Ukuran barcode bisa diatur di pratinjau.</small>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -1589,7 +1632,7 @@
                         </div>
                         <div class="form-group" id="syncNumberGroup">
                             <label for="syncNumber">Nomor surat jalan</label>
-                            <input type="text" id="syncNumber" class="form-control" maxlength="100" autocomplete="off">
+                            <input type="text" id="syncNumber" class="form-control" maxlength="100" data-auto-number autocomplete="off">
                         </div>
                     </div>
                     <div class="form-group" id="syncNoteGroup">
@@ -1637,7 +1680,7 @@
     <div class="modal-overlay" id="outboundModal">
         <div class="modal-content modal-lg">
             <div class="modal-header">
-                <h3>Catat Pengeluaran Barang</h3>
+                <h3 id="outboundTitle">Catat Pengeluaran Barang</h3>
                 <button class="modal-close">&times;</button>
             </div>
             <form id="outboundForm">
@@ -1650,7 +1693,15 @@
                         </div>
                         <div class="form-group">
                             <label for="outboundDelivery">No. Surat Jalan</label>
-                            <input type="text" id="outboundDelivery" class="form-control" maxlength="100" placeholder="Contoh: SJ-2026-001">
+                            <input type="text" id="outboundDelivery" class="form-control" maxlength="100" autocomplete="off" spellcheck="false" aria-describedby="outboundDeliveryHint" data-auto-number>
+                            <small id="outboundDeliveryHint" class="set-hint">Terisi otomatis dan boleh diganti. Isi nomor yang sudah ada untuk merevisi suratnya.</small>
+                        </div>
+                    </div>
+
+                    <div role="status">
+                        <div class="revise-note" id="outboundReviseNote" hidden>
+                            <p id="outboundReviseText"></p>
+                            <button type="button" class="btn btn-secondary btn-sm" id="btnLoadShipment">Muat Isi Surat Ini</button>
                         </div>
                     </div>
 
@@ -1800,6 +1851,16 @@
                 <h3 id="printModalTitle">Pratinjau Cetak Dokumen</h3>
                 <button class="modal-close">&times;</button>
             </div>
+            <div class="label-size no-print" id="labelSizeBar" hidden>
+                <div class="label-size-fields">
+                    <label for="labelSize">Tinggi barcode <small id="labelSizeLimits"></small></label>
+                    <input type="range" id="labelSizeRange" min="30" max="150" step="1" aria-label="Geser tinggi barcode">
+                    <span class="label-size-number"><input type="number" id="labelSize" class="form-control" min="30" max="150" step="1" inputmode="numeric" aria-describedby="labelSizeInfo"> px</span>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnResetLabelSize">Ukuran awal</button>
+                </div>
+                <p id="labelSizeInfo"></p>
+                <p class="label-size-warning" id="labelSizeWarning" role="status"></p>
+            </div>
             <div class="modal-body" style="background:#f8fafc; padding:20px;">
                 <div class="print-report-paper" id="printPaperContent">
                     <!-- Dynamic printable letterhead & table -->
@@ -1868,10 +1929,12 @@
 
     <!-- Scripts -->
     <script src="js/company.js"></script>
+    <script src="js/numbering.js"></script>
     <script src="js/barcode.js"></script>
     <script src="js/icons.js"></script>
     <script src="js/api.js"></script>
     <script src="js/combobox.js"></script>
+    <script src="js/multiselect.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

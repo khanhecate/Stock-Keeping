@@ -102,6 +102,8 @@ router.delete('/inbounds/:id', requireAny('sub_inbound'), requireAny('admin_modu
 // 9. Outbounds (Barang Keluar)
 router.get('/outbounds', requireAny('sub_outbound'), outboundController.getAll);
 router.get('/outbounds/destinations', requireAny('sub_outbound'), outboundController.getDestinations);
+router.get('/outbounds/next-number', requireAny('sub_outbound'), outboundController.getNextNumber);
+router.get('/outbounds/by-number', requireAny('sub_outbound'), outboundController.getByNumber);
 router.post('/outbounds', requireAny('sub_outbound'), outboundController.create);
 router.delete('/outbounds/:id', requireAny('sub_outbound'), requireAny('admin_modules'), outboundController.remove);
 

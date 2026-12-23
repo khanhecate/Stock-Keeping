@@ -70,7 +70,7 @@ class Stock {
 async function lockStock(conn, assetIds, { withDeleted = false } = {}) {
     const ids = [...new Set(assetIds)].sort((a, b) => a - b);
     const [assets] = await conn.query(
-        `SELECT asset_id, name, unit, quantity, status, location_id FROM assets WHERE asset_id IN (?) ${withDeleted ? '' : 'AND is_deleted = 0'} ORDER BY asset_id FOR UPDATE`, [ids]);
+        `SELECT asset_id, name, unit, quantity, status, location_id, is_deleted FROM assets WHERE asset_id IN (?) ${withDeleted ? '' : 'AND is_deleted = 0'} ORDER BY asset_id FOR UPDATE`, [ids]);
     const [locations] = await conn.query('SELECT location_id, name, is_office, is_deleted FROM locations LOCK IN SHARE MODE');
     const found = assets.map(a => a.asset_id);
     const [rows] = found.length

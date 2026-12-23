@@ -82,6 +82,15 @@ public class SuggestField<T> extends TextField {
 
     public T getChosen() { return chosen; }
 
+    /** Pilih dari program, tanpa memanggil onChoose. */
+    public void setChoice(T option) {
+        updating = true;
+        chosen = option;
+        setText(label.apply(option));
+        updating = false;
+        popup.hide();
+    }
+
     public void clearChoice() {
         updating = true;
         chosen = null;

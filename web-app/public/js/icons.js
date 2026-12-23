@@ -5,6 +5,7 @@
  */
 const ICON_BODIES = {
     "package": "<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73zm1 .27V12\"/><path d=\"M3.29 7L12 12l8.71-5M7.5 4.27l9 5.15\"/>",
+    "chevron-down": "<path d=\"m6 9l6 6l6-6\"/>",
     "arrow-right": "<path d=\"M5 12h14m-7-7l7 7l-7 7\"/>",
     "arrow-left": "<path d=\"m12 19l-7-7l7-7m7 7H5\"/>",
     "file-spreadsheet": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5M8 13h2m4 0h2m-8 4h2m4 0h2\"/>",

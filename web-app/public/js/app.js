@@ -252,6 +252,31 @@ function initNavigation() {
             item.classList.add('active');
         });
     });
+    initMobileMenu();
+}
+
+/** Menu samping di layar kecil. Di layar lebar menu selalu tampil dan fungsi ini tidak berpengaruh. */
+function initMobileMenu() {
+    const sidebar = document.getElementById('sidebar');
+    const openBtn = document.getElementById('menuOpen');
+    const main = document.getElementById('mainWrapper');
+
+    const toggle = (open, refocus = false) => {
+        if (open === sidebar.classList.contains('open')) return;
+        sidebar.classList.toggle('open', open);
+        main.inert = open; // isi halaman di belakang menu tidak bisa disentuh atau difokus
+        openBtn.setAttribute('aria-expanded', open);
+        if (open) document.getElementById('menuClose').focus();
+        else if (refocus) openBtn.focus();
+    };
+
+    openBtn.addEventListener('click', () => toggle(true));
+    document.getElementById('menuClose').addEventListener('click', () => toggle(false, true));
+    document.getElementById('menuBackdrop').addEventListener('click', () => toggle(false, true));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') toggle(false, true); });
+    // Memilih menu, tanda tangan, atau keluar menutup panel
+    sidebar.addEventListener('click', e => { if (e.target.closest('.nav-item, .btn-signature, .btn-logout')) toggle(false); });
+    window.matchMedia('(max-width: 1024px)').addEventListener('change', () => toggle(false));
 }
 
 function loadView(viewName) {
@@ -282,8 +307,8 @@ function loadView(viewName) {
         'statuses': ['Status Inventaris', 'Pengaturan label status ketersediaan barang'],
         'suppliers': ['Data Supplier / Vendor', 'Daftar penyedia barang dan kontak vendor resmi'],
         'loans': ['Peminjaman Barang', 'Pencatatan sirkulasi peminjaman dan pengembalian aset'],
-        'inbounds': ['Barang Masuk (Inbound)', 'Pencatatan penerimaan barang dari supplier dan penambahan stok'],
-        'outbounds': ['Barang Keluar (Outbound)', 'Pencatatan pengiriman ke pelanggan dan pemakaian internal'],
+        'inbounds': ['Barang Masuk', 'Pencatatan penerimaan barang dari supplier dan penambahan stok'],
+        'outbounds': ['Barang Keluar', 'Pencatatan pengiriman ke pelanggan dan pemakaian internal'],
         'bookings': ['Booking Ruangan Rapat', 'Jadwal pemesanan ruangan dan pencegahan tabrakan jam'],
         'stock-opname': ['Stock Opname', 'Audit berkala komparasi stok fisik riil dengan sistem'],
         'reports': ['Laporan & Cetak Dokumen', 'Pusat ekspor Excel dan cetak fisik dokumen resmi'],
@@ -299,7 +324,7 @@ function loadView(viewName) {
     // Load data for the active view
     switch (viewName) {
         case 'dashboard': loadDashboardData(); break;
-        case 'assets': loadAssetsData(); break;
+        case 'assets': loadAssetLocations(); loadAssetsData(); break;
         case 'categories': loadCategoriesData(); break;
         case 'rooms': loadRoomsData(); break;
         case 'locations': loadLocationsData(); break;
@@ -412,7 +437,24 @@ async function loadAssetsData() {
     if (!res.success) return;
 
     assetsList = res.data || [];
-    renderAssetsTable(assetsList);
+    showAssets();
+}
+
+/** Isi filter lokasi; pilihan yang sedang dipakai dipertahankan. */
+async function loadAssetLocations() {
+    const res = await API.get('/locations');
+    if (!res.success) return;
+    const select = document.getElementById('filterAssetLocation');
+    const chosen = select.value;
+    select.innerHTML = `<option value="">Semua Lokasi</option>${locationOptions(res.data)}`;
+    select.value = res.data.some(l => String(l.location_id) === chosen) ? chosen : '';
+    if (select.value !== chosen) showAssets();
+}
+
+/** Tampilkan barang sesuai filter lokasi. Barang yang stoknya habis ikut lokasi utamanya, sama dengan kolom Lokasi. */
+function showAssets() {
+    const id = document.getElementById('filterAssetLocation').value;
+    renderAssetsTable(!id ? assetsList : assetsList.filter(a => (a.stocks?.length ? stockAt(a, id) > 0 : String(a.location_id) === id)));
 }
 
 function renderAssetsTable(items) {
@@ -425,7 +467,8 @@ function renderAssetsTable(items) {
                 <td colspan="8">
                     <div class="empty-state">
                         <h4>Tidak ada data aset ditemukan</h4>
-                        <p>Klik tombol "Tambah Barang Baru" untuk mendaftarkan barang baru.</p>
+                        <p>${document.getElementById('searchAssetInput').value || document.getElementById('filterAssetLocation').value
+                            ? 'Coba ubah kata pencarian atau filter lokasi.' : 'Klik tombol "Tambah Barang Baru" untuk mendaftarkan barang baru.'}</p>
                     </div>
                 </td>
             </tr>
@@ -1123,6 +1166,19 @@ function addItemRow(listId, focus = false) {
     if (focus) row.querySelector('select').focus();
 }
 
+/** Ganti pilihan barang (stoknya bisa berbeda saat merevisi) lalu tulis ulang barisnya. */
+function setItemRows(listId, assets, items) {
+    resetItemRows(listId, assets);
+    items.forEach((item, i) => {
+        if (i > 0) addItemRow(listId);
+        const row = document.getElementById(listId).lastElementChild;
+        row.querySelector('[data-field="asset"]').value = item.asset_id;
+        row.querySelector('[data-field="qty"]').value = item.quantity;
+        row.querySelector('[data-field="note"]').value = item.note || '';
+    });
+    syncItemRows(listId);
+}
+
 /** Lokasi yang sedang dipilih di formulir pemilik daftar barang ini. */
 const itemRowPlace = { inboundItems: 'inboundLocation', outboundItems: 'outboundOrigin' };
 
@@ -1228,7 +1284,7 @@ async function loadInboundsData() {
         <tr>
             <td>${i + 1}</td>
             <td style="white-space:nowrap;">${g.inbound_date}</td>
-            <td>${escapeHtml(g.doc_number || '-')}</td>
+            <td>${escapeHtml(g.receipt_number || '-')}${g.doc_number ? `<br><small style="color:var(--text-secondary);">Dok: ${escapeHtml(g.doc_number)}</small>` : ''}</td>
             <td>${escapeHtml(g.supplier_name || '-')}${g.location_name ? `<br><small style="color:var(--text-secondary);">Disimpan di ${escapeHtml(g.location_name)}</small>` : ''}</td>
             <td>${itemListHtml(g.items.map(o => ({ ...o, note: o.notes })), '+')}</td>
             <td>${escapeHtml(g.received_by || '-')}</td>
@@ -1318,7 +1374,7 @@ async function loadOutboundsData() {
         <tr>
             <td>${i + 1}</td>
             <td style="white-space:nowrap;">${g.outbound_date}</td>
-            <td>${escapeHtml(g.delivery_number || '-')}</td>
+            <td>${escapeHtml(g.delivery_number || '-')}${small(g.revision ? `Revisi ${g.revision} oleh ${g.revised_by || '-'}` : '')}</td>
             <td>${escapeHtml(g.origin_location_name || g.origin_name || COMPANY.name)}${small(g.origin_name ? g.origin_address : '')}</td>
             <td><strong>${escapeHtml(outboundTarget(g))}</strong>${small(g.destination !== outboundTarget(g) ? g.destination : '')}</td>
             <td>
@@ -1372,6 +1428,9 @@ async function openAddOutboundModal() {
     if (!assetsRes.success || !locsRes.success) return;
     savedDestinations = destRes.data || [];
     outboundLocations = locsRes.data;
+    outboundAssets = assetsRes.data;
+    outboundRevised = null;
+    outboundChecked = '';
 
     document.getElementById('outboundForm').reset();
     // Barang keluar boleh dijadwalkan, tapi tidak boleh mundur
@@ -1385,7 +1444,110 @@ async function openAddOutboundModal() {
     resetItemRows('outboundItems', assetsRes.data.filter(a => a.quantity > 0));
     syncOutboundOrigin();
     syncOutboundTarget();
+    showRevision();
+    await suggestOutboundNumber();
     openModal('outboundModal');
+}
+
+/* ---------- Nomor surat jalan: terisi nomor berikutnya; nomor yang sudah ada berarti revisi ---------- */
+let outboundAssets = [];
+let outboundSuggested = ''; // nomor yang diisikan aplikasi; selama tidak diubah, nomor pastinya diberikan server saat disimpan
+let outboundChecked = '';   // nomor terakhir yang sudah diperiksa
+let outboundRevised = null; // surat yang sedang direvisi
+
+const outboundNumber = () => document.getElementById('outboundDelivery').value.trim();
+
+/** Isi nomor berikutnya menurut tanggal, kecuali pengguna sudah mengetik nomor sendiri. */
+async function suggestOutboundNumber() {
+    const input = document.getElementById('outboundDelivery');
+    const untouched = () => !outboundNumber() || outboundNumber() === outboundSuggested;
+    if (!untouched()) return;
+    const date = document.getElementById('outboundDate').value;
+    const res = await API.get(`/outbounds/next-number?date=${encodeURIComponent(date)}`);
+    if (!untouched() || date !== document.getElementById('outboundDate').value) return;
+    outboundSuggested = (res.success && res.data.number) || '';
+    input.value = outboundSuggested;
+}
+
+/** Periksa nomor yang diketik. Hasilnya false bila pengguna perlu melihat dulu keadaan yang baru berubah. */
+function checkOutboundNumber() {
+    // Klik Simpan juga memicu change pada isian nomor; keduanya memakai satu pemeriksaan yang sama
+    outboundChecking ??= runNumberCheck().finally(() => { outboundChecking = null; });
+    return outboundChecking;
+}
+let outboundChecking = null;
+
+async function runNumberCheck() {
+    const number = outboundNumber();
+    if (number.toLowerCase() === outboundChecked.toLowerCase()) return true;
+    let found = null;
+    if (number && number !== outboundSuggested) {
+        const res = await API.get(`/outbounds/by-number?number=${encodeURIComponent(number)}`);
+        if (number !== outboundNumber()) return false; // sudah diganti lagi
+        if (!res.success) {
+            showToast(res.message, 'error');
+            return false;
+        }
+        found = res.data;
+    }
+    outboundChecked = number;
+    const before = outboundRevised;
+    if (found?.outbound_id === before?.outbound_id && found?.revision === before?.revision) return true;
+    const empty = !document.getElementById('outboundCustomer').value.trim() && !document.getElementById('outboundLocation').value
+        && readItemRows('outboundItems').every(i => !i.asset_id);
+    outboundRevised = found;
+    const today = todayWIB();
+    const date = document.getElementById('outboundDate');
+    date.min = found && found.outbound_date < today ? found.outbound_date : today;
+    if (!found && date.value < today) date.value = today;
+    if (found && empty) loadRevisedShipment();
+    else setItemRows('outboundItems', revisableAssets(), readItemRows('outboundItems'));
+    showRevision();
+    return false;
+}
+
+/** Stok yang boleh dipakai: saat merevisi, barang di surat lama dianggap sudah kembali ke asalnya. */
+function revisableAssets() {
+    const assets = structuredClone(outboundAssets);
+    const move = (asset, id, change) => {
+        if (!id) return;
+        const place = asset.stocks.find(s => s.location_id === id);
+        if (place) place.quantity += change;
+        else asset.stocks.push({ location_id: id, name: outboundLocations.find(l => l.location_id === id)?.name || '-', quantity: change });
+        asset.quantity += change;
+    };
+    (outboundRevised?.items || []).forEach(i => {
+        const asset = assets.find(a => a.asset_id === i.asset_id);
+        if (!asset) return;
+        const transfer = i.origin_location_id && i.location_id;
+        move(asset, i.origin_location_id || asset.location_id, i.quantity);
+        if (transfer) move(asset, i.location_id, -i.quantity);
+    });
+    return assets.filter(a => a.quantity > 0);
+}
+
+/** Isi formulir dengan surat yang direvisi. */
+function loadRevisedShipment() {
+    const s = outboundRevised;
+    const set = (id, value) => { document.getElementById(id).value = value ?? ''; };
+    set('outboundDate', s.outbound_date);
+    if (outboundLocations.some(l => l.location_id === s.origin_location_id)) set('outboundOrigin', s.origin_location_id);
+    document.querySelector(`[name="sendTo"][value="${s.location_id && !s.customer_name ? 'location' : 'customer'}"]`).checked = true;
+    syncOutboundTarget();
+    syncOutboundOrigin();
+    set('outboundCustomer', s.customer_name);
+    set('outboundLocation', s.location_id);
+    set('outboundDestination', s.destination);
+    setItemRows('outboundItems', revisableAssets(), s.items.map(i => ({ asset_id: i.asset_id, quantity: i.quantity, note: i.purpose })));
+}
+
+function showRevision() {
+    const s = outboundRevised;
+    document.getElementById('outboundTitle').textContent = s ? 'Revisi Surat Jalan' : 'Catat Pengeluaran Barang';
+    document.getElementById('btnSaveOutbound').textContent = s ? 'Simpan Revisi' : 'Simpan Pengeluaran';
+    document.getElementById('outboundReviseNote').hidden = !s;
+    document.getElementById('outboundReviseText').textContent = s
+        ? `Nomor ${s.delivery_number} sudah ada: ${outboundTarget(s)}, ${s.outbound_date}, ${s.items.length} barang. Menyimpan akan mengganti isi surat itu dan menyesuaikan stoknya.` : '';
 }
 
 /** Ganti asal pengiriman: alamat, pilihan tujuan, dan stok yang tampil ikut menyesuaikan. */
@@ -1420,9 +1582,17 @@ async function handleOutboundSubmit(e) {
     e.preventDefault();
     const btn = document.getElementById('btnSaveOutbound');
     if (btn.disabled) return; // masih menyimpan
+    btn.disabled = true;
+    const ready = await checkOutboundNumber();
+    btn.disabled = false;
+    if (!ready) return; // baru menjadi revisi (atau batal), biar terlihat dulu
+    // Nomor bisa selesai diperiksa tepat sebelum klik ini, jadi penggantian selalu ditanyakan
+    const old = outboundRevised;
+    if (old && !confirm(`Ganti isi surat jalan ${old.delivery_number}?\n\nIsi sekarang: ${outboundTarget(old)}, ${old.outbound_date}\n${old.items.map(i => `- ${i.asset_name}: ${i.quantity} ${i.unit || ''}`.trim()).join('\n')}\n\nIsi itu diganti dengan isi formulir ini, dan stoknya disesuaikan.`)) return;
     const payload = {
         outbound_date: document.getElementById('outboundDate').value,
-        delivery_number: document.getElementById('outboundDelivery').value,
+        delivery_number: outboundNumber() === outboundSuggested ? '' : outboundNumber(),
+        revise: outboundRevised ? { outbound_id: outboundRevised.outbound_id, revision: outboundRevised.revision } : undefined,
         origin_location_id: document.getElementById('outboundOrigin').value,
         send_to: sendToLocation() ? 'location' : 'customer',
         customer_name: document.getElementById('outboundCustomer').value,
@@ -1439,6 +1609,7 @@ async function handleOutboundSubmit(e) {
         closeModal('outboundModal');
         loadOutboundsData();
     } else {
+        outboundChecked = ''; // nomornya bisa baru saja dipakai atau diubah orang lain
         showToast(res.message, 'error');
     }
 }
@@ -1698,6 +1869,18 @@ async function openPrintPreviewModal(type, params = {}) {
     setPrintPreview('Pratinjau Cetak Dokumen', `/reports/pdf?${query}`);
 
     const total = r.columns.reduce((sum, c) => sum + c.width, 0);
+    const metaLines = meta => meta.map(([left, right]) => `<div class="report-meta"><div>${escapeHtml(left)}</div><div>${escapeHtml(right)}</div></div>`).join('');
+    const table = rows => `
+        <div class="table-responsive">
+            <table class="print-table">
+                <colgroup>${r.columns.map(c => `<col style="width:${(c.width / total * 100).toFixed(2)}%">`).join('')}</colgroup>
+                <thead><tr>${r.columns.map(c => `<th>${escapeHtml(c.label)}</th>`).join('')}</tr></thead>
+                <tbody>
+                    ${rows.length ? rows.map(row => `<tr>${row.map((cell, i) => `<td style="text-align:${r.columns[i].align || 'left'}">${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')
+                        : `<tr><td colspan="${r.columns.length}" style="text-align:center">${escapeHtml(r.empty)}</td></tr>`}
+                </tbody>
+            </table>
+        </div>`;
     const paper = document.getElementById('printPaperContent');
     paper.classList.toggle('portrait', !r.landscape);
     paper.innerHTML = `
@@ -1707,7 +1890,7 @@ async function openPrintPreviewModal(type, params = {}) {
             ${[COMPANY.tagline, COMPANY.address, companyContact()].filter(Boolean).map(line => `<p>${escapeHtml(line)}</p>`).join('')}
         </div>
         <h3 class="report-title">${escapeHtml(r.title)}</h3>
-        ${r.meta.map(([left, right]) => `<div class="report-meta"><div>${escapeHtml(left)}</div><div>${escapeHtml(right)}</div></div>`).join('')}
+        ${metaLines(r.meta)}
         ${r.parties.length ? `<div class="report-parties">${r.parties.map(p => `
             <div>
                 <small>${escapeHtml(p.label)}</small>
@@ -1715,16 +1898,12 @@ async function openPrintPreviewModal(type, params = {}) {
                 <p>${escapeHtml(p.address || 'Alamat: ____________________________')}</p>
                 ${p.phone ? `<p>Telp. ${escapeHtml(p.phone)}</p>` : ''}
             </div>`).join('')}</div>` : ''}
-        <div class="table-responsive">
-            <table class="print-table">
-                <colgroup>${r.columns.map(c => `<col style="width:${(c.width / total * 100).toFixed(2)}%">`).join('')}</colgroup>
-                <thead><tr>${r.columns.map(c => `<th>${escapeHtml(c.label)}</th>`).join('')}</tr></thead>
-                <tbody>
-                    ${r.rows.length ? r.rows.map(row => `<tr>${row.map((cell, i) => `<td style="text-align:${r.columns[i].align || 'left'}">${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')
-                        : `<tr><td colspan="${r.columns.length}" style="text-align:center">${escapeHtml(r.empty)}</td></tr>`}
-                </tbody>
-            </table>
-        </div>
+        ${r.sections.length ? r.sections.map(part => `
+            <section class="report-section">
+                ${metaLines(part.meta)}
+                ${table(part.rows)}
+                <p class="report-summary">${escapeHtml(part.summary)}</p>
+            </section>`).join('') : table(r.rows)}
         ${r.summary.map(t => `<p class="report-summary">${escapeHtml(t)}</p>`).join('')}
         ${r.notes.map(t => `<p class="report-note">${escapeHtml(t)}</p>`).join('')}
         <div class="print-signatures">
@@ -1744,14 +1923,84 @@ async function openPrintPreviewModal(type, params = {}) {
 
 /* ---------- Cetakan yang perlu pilihan dulu ---------- */
 
+/** Tanggal yang sama beberapa bulan sebelumnya; akhir bulan disesuaikan (31 Maret menjadi 28 Februari). */
+function monthsBefore(day, months) {
+    const [y, m, d] = day.split('-').map(Number);
+    const last = new Date(Date.UTC(y, m - months, 0)).getUTCDate();
+    return new Date(Date.UTC(y, m - 1 - months, Math.min(d, last))).toISOString().slice(0, 10);
+}
+
 const DOC_FORMS = {
+    stock: {
+        title: 'Cetak Laporan Stok Barang',
+        excel: { title: 'Excel Laporan Stok Barang', type: 'asset' },
+        async fields() {
+            const res = await API.get('/locations');
+            if (!res.success) return null;
+            const today = todayWIB();
+            return `
+                ${multiSelect({ name: 'place', label: 'Gudang', noun: 'gudang', options: res.data.map(l => [l.location_id, l.name]) })}
+                <fieldset class="label-scope">
+                    <legend>Periode</legend>
+                    ${[[1, '1 bulan terakhir'], [2, '2 bulan terakhir'], [12, '1 tahun terakhir'], ['', 'Atur sendiri']].map(([months, text], i) =>
+                        `<label><input type="radio" name="months" value="${months}"${i === 0 ? ' checked' : ''}> ${text}</label>`).join('')}
+                </fieldset>
+                <div class="form-pair">
+                    <div class="form-group"><label for="doc-from">Dari tanggal *</label>
+                        <input type="date" id="doc-from" name="from" class="form-control" value="${monthsBefore(today, 1)}" max="${today}" required></div>
+                    <div class="form-group"><label for="doc-to">Sampai tanggal *</label>
+                        <input type="date" id="doc-to" name="to" class="form-control" value="${today}" max="${today}" required></div>
+                </div>`;
+        },
+        ready(form) {
+            const { from, to, months } = form.elements;
+            const checkDates = () => { from.max = to.value || todayWIB(); };
+            months.forEach(el => el.addEventListener('change', () => {
+                if (!months.value) return;
+                to.value = todayWIB();
+                from.value = monthsBefore(to.value, Number(months.value));
+                checkDates();
+            }));
+            [from, to].forEach(el => el.addEventListener('change', () => { months.value = ''; checkDates(); }));
+        },
+        params(data) {
+            return { from: data.get('from'), to: data.get('to'), location_id: data.getAll('place').join(',') };
+        }
+    },
     card: {
         title: 'Cetak Kartu Stok',
         async fields() {
             const res = await API.get('/assets');
             if (!res.success) return null;
             const items = [...res.data].sort((a, b) => a.name.localeCompare(b.name, 'id'));
-            return selectField('asset_id', 'Pilih Barang *', items.map(a => [a.asset_id, `[${a.barcode_code || '-'}] ${a.name} (stok ${a.quantity})`]));
+            return `
+                ${multiSelect({ name: 'asset_id', label: 'Barang', noun: 'barang', options: items.map(a => [a.asset_id, `[${a.barcode_code || '-'}] ${a.name} (stok ${a.quantity})`]) })}
+                <div class="form-group"><label for="doc-move">Mutasi</label>
+                    <select id="doc-move" name="move" class="form-control">
+                        <option value="">Semua mutasi</option>
+                        <option value="in">Barang masuk saja</option>
+                        <option value="out">Barang keluar saja</option>
+                    </select></div>
+                <div class="form-pair">
+                    <div class="form-group"><label for="doc-stock">Stok sekarang</label>
+                        <select id="doc-stock" name="stock" class="form-control">
+                            <option value="">Semua stok</option>
+                            <option value="below">Di bawah</option>
+                            <option value="above">Di atas</option>
+                        </select></div>
+                    <div class="form-group" id="docQty" hidden><label for="doc-qty">Batas stok *</label>
+                        <input type="number" id="doc-qty" name="qty" class="form-control" min="0" step="1" inputmode="numeric" required disabled></div>
+                </div>`;
+        },
+        ready(form) {
+            const { stock, qty } = form.elements;
+            stock.addEventListener('change', () => {
+                qty.disabled = document.getElementById('docQty').hidden = !stock.value;
+                if (stock.value) qty.focus();
+            });
+        },
+        params(data) {
+            return { ...Object.fromEntries(data), asset_id: data.getAll('asset_id').join(',') };
         }
     },
     opname: {
@@ -1787,60 +2036,74 @@ function selectField(name, label, options) {
 }
 
 let docType = null;
+let docExcel = null; // terisi kalau hasilnya diunduh sebagai Excel, bukan pratinjau cetak
 
-async function openDocModal(type) {
+async function openDocModal(type, asExcel = false) {
     const html = await DOC_FORMS[type].fields();
     if (!html) return;
     docType = type;
-    document.getElementById('docModalTitle').textContent = DOC_FORMS[type].title;
+    docExcel = asExcel ? DOC_FORMS[type].excel : null;
+    document.getElementById('docModalTitle').textContent = (docExcel || DOC_FORMS[type]).title;
+    document.getElementById('btnDocPreview').textContent = docExcel ? 'Unduh Excel' : 'Lihat Pratinjau';
     const body = document.getElementById('docFields');
     body.innerHTML = html;
     document.getElementById('btnDocPreview').hidden = !body.querySelector('[name]');
+    setupMultiSelect(body);
+    DOC_FORMS[type].ready?.(document.getElementById('docForm'));
     openModal('docModal');
 }
 
 async function handleDocSubmit(e) {
     e.preventDefault();
-    if (await openPrintPreviewModal(docType, Object.fromEntries(new FormData(e.target)))) closeModal('docModal');
+    const data = new FormData(e.target);
+    const params = DOC_FORMS[docType].params?.(data) ?? Object.fromEntries(data);
+    const done = docExcel
+        ? await downloadFile(`/reports/export?${new URLSearchParams({ type: docExcel.type, ...params })}`, document.getElementById('btnDocPreview'), 'Excel')
+        : await openPrintPreviewModal(docType, params);
+    if (done) closeModal('docModal');
 }
 
 function setPrintPreview(title, endpoint, isLabel = false) {
     previewEndpoint = endpoint;
     document.getElementById('printModalTitle').textContent = title;
     document.getElementById('btnEditLabels').hidden = !isLabel;
+    document.getElementById('labelSizeBar').hidden = !isLabel;
+    document.getElementById('btnDownloadPdf').disabled = false;
     document.getElementById('printPaperContent').className = `print-report-paper${isLabel ? ' label-sheets' : ''}`;
 }
 
-/** Unduh PDF buatan server (tata letak sama di semua browser). */
-async function downloadPdf(endpoint, btn) {
+/** Unduh berkas buatan server. Hasilnya true kalau berhasil. */
+async function downloadFile(endpoint, btn, kind = 'PDF') {
     btn.disabled = true;
     try {
         const res = await fetch(`/api${endpoint}`);
         if (!res.ok) {
             const body = await parseResponse(res, endpoint); // menangani 401/403
-            if (res.status !== 401 && res.status !== 403) showToast(body.message || 'Gagal membuat PDF.', 'error');
-            return;
+            if (res.status !== 401 && res.status !== 403) showToast(body.message || `Gagal membuat ${kind}.`, 'error');
+            return false;
         }
         const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
         const url = URL.createObjectURL(await res.blob());
         const link = document.createElement('a');
         link.href = url;
-        link.download = name ? name[1] : 'laporan.pdf';
+        link.download = name ? name[1] : `laporan.${kind === 'PDF' ? 'pdf' : 'xlsx'}`;
         document.body.appendChild(link);
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         const skipped = Number(res.headers.get('X-Skipped-Items') || 0);
-        showToast(skipped ? `PDF diunduh. ${skipped} barang dilewati karena kode barcodenya kosong atau tidak valid.` : 'PDF berhasil diunduh.', 'success');
+        showToast(skipped ? `PDF diunduh. ${skipped} barang dilewati karena kode barcodenya kosong atau tidak valid.` : `${kind} berhasil diunduh.`, 'success');
+        return true;
     } catch (err) {
         showToast('Gagal menghubungi server: ' + err.message, 'error');
+        return false;
     } finally {
         btn.disabled = false;
     }
 }
 
 function downloadReportPdf() {
-    return downloadPdf(previewEndpoint, document.getElementById('btnDownloadPdf'));
+    return downloadFile(previewEndpoint, document.getElementById('btnDownloadPdf'));
 }
 
 /* ==========================================================================
@@ -1877,6 +2140,7 @@ function initModals() {
     });
     document.getElementById('itemImageFile')?.addEventListener('change', uploadItemImage);
     document.getElementById('labelForm')?.addEventListener('submit', handleLabelSubmit);
+    setupLabelSize();
     document.getElementById('docForm')?.addEventListener('submit', handleDocSubmit);
     initOutboundCombos();
     document.getElementById('outboundOrigin').addEventListener('change', syncOutboundOrigin);
@@ -1900,7 +2164,15 @@ function initModals() {
     document.getElementById('loanForm')?.addEventListener('submit', handleLoanSubmit);
     document.getElementById('inboundForm')?.addEventListener('submit', handleInboundSubmit);
     document.getElementById('syncForm').addEventListener('submit', handleSyncSubmit);
+    document.getElementById('outboundDelivery').addEventListener('change', checkOutboundNumber);
+    document.getElementById('outboundDate').addEventListener('change', suggestOutboundNumber);
+    document.getElementById('btnLoadShipment').addEventListener('click', loadRevisedShipment);
     document.getElementById('settingsForm').addEventListener('submit', handleSettingsSubmit);
+    document.querySelectorAll('[data-number-template]').forEach(el => {
+        el.addEventListener('input', () => syncNumberTemplate(el, false));
+        el.addEventListener('change', () => syncNumberTemplate(el, true));
+        el.addEventListener('invalid', () => syncNumberTemplate(el, true));
+    });
     document.getElementById('settingsLogoFile').addEventListener('change', uploadAppLogo);
     document.getElementById('signatureForm')?.addEventListener('submit', handleSignatureSubmit);
     document.getElementById('signatureFile')?.addEventListener('change', previewSignatureFile);
@@ -2379,6 +2651,7 @@ async function refreshSettings() {
     document.title = `${COMPANY.appName} | ${COMPANY.name}`;
     document.querySelectorAll('[data-company]').forEach(el => { el.textContent = COMPANY[el.dataset.company]; });
     document.querySelectorAll('[data-logo-tile]').forEach(el => el.classList.toggle('light', COMPANY.logoBackground === 'light'));
+    document.querySelectorAll('[data-auto-number]').forEach(el => { el.placeholder = COMPANY.numberDelivery ? 'Kosongkan untuk nomor otomatis' : 'Opsional'; });
     document.querySelectorAll('[data-app-logo]').forEach(el => { el.src = logoUrl(); });
     updateFavicon();
 }
@@ -2417,7 +2690,22 @@ async function loadSettingsForm() {
         if (el.type === 'checkbox') el.checked = COMPANY[el.dataset.setting];
         else el.value = COMPANY[el.dataset.setting];
     });
+    document.querySelectorAll('[data-number-template]').forEach(el => syncNumberTemplate(el, true));
     document.getElementById('btnResetLogo').hidden = !COMPANY.customLogo;
+}
+
+/** Contoh nomor di bawah isian template. Kesalahan baru ditulis setelah selesai mengetik (finished). */
+function syncNumberTemplate(el, finished) {
+    const template = el.value.replace(/\s+/g, ' ').trim();
+    const problem = NUMBERING.check(template);
+    el.setCustomValidity(problem ? `Template ${problem}.` : '');
+    const showError = finished && Boolean(problem);
+    el.setAttribute('aria-invalid', String(showError));
+    const out = document.getElementById(`${el.id}-out`);
+    out.classList.toggle('error', showError);
+    out.textContent = showError ? `Belum bisa dipakai: ${problem}.`
+        : problem ? 'Contoh muncul setelah templatenya lengkap.'
+        : template ? `Contoh: ${NUMBERING.render(template, todayWIB(), 1)}` : 'Nomor otomatis mati.';
 }
 
 async function handleSettingsSubmit(e) {
@@ -2793,6 +3081,11 @@ function syncLabelForm() {
 }
 
 const PREVIEW_PAGES = 3; // halaman selebihnya hanya ada di PDF
+const SAFE_BAR_MM = 0.25; // garis paling tipis yang umumnya terbaca scanner
+
+let labelJob = null; // { items, copies, assetId, skipped } yang sedang dipratinjau
+let labelSize = LABEL_SIZE.initial;
+let labelFrame = 0;
 
 function handleLabelSubmit(e) {
     e.preventDefault();
@@ -2805,39 +3098,86 @@ function handleLabelSubmit(e) {
     if (total === 0) return showToast('Tidak ada barang dengan kode barcode yang bisa dicetak!', 'error');
     if (total > LABEL_SHEET.maxLabels) return showToast(`Terlalu banyak label (${total}). Maksimal ${LABEL_SHEET.maxLabels} sekali cetak.`, 'error');
 
-    const params = new URLSearchParams({ copies });
-    if (assetId) params.set('asset_id', assetId);
-    setPrintPreview('Pratinjau Label Barcode', `/barcodes/pdf?${params}`, true);
-
-    const perPage = LABEL_SHEET.cols * LABEL_SHEET.rows;
-    const pages = Math.ceil(total / perPage);
-    const shown = Math.min(pages, PREVIEW_PAGES);
-    const skipped = chosen.length - items.length;
-    const sheets = Array.from({ length: shown }, (_, p) => labelSheetSvg(
-        Array.from({ length: Math.min(perPage, total - p * perPage) }, (_, i) => items[Math.floor((p * perPage + i) / copies)]), p + 1));
-
-    document.getElementById('printPaperContent').innerHTML = `
-        <p class="label-summary">${total} label, ${pages} halaman A4.${pages > shown ? ` Pratinjau menampilkan ${shown} halaman pertama.` : ''}${skipped ? ` ${skipped} barang dilewati karena kodenya kosong atau tidak valid.` : ''}</p>
-        ${sheets.join('')}`;
+    labelJob = { items, copies, assetId, skipped: chosen.length - items.length };
+    setPrintPreview('Pratinjau Label Barcode', '', true);
+    setLabelSize(labelSize);
     closeModal('labelModal');
     openModal('printModal');
     document.getElementById('printModalContainer').scrollTop = 0;
 }
 
+/** Satu-satunya tempat ukuran berubah: penggeser, kotak angka, dan pratinjau selalu mengikuti. */
+function setLabelSize(size) {
+    labelSize = size;
+    const range = document.getElementById('labelSizeRange');
+    range.value = size;
+    range.setAttribute('aria-valuetext', `${size} px`);
+    const number = document.getElementById('labelSize');
+    if (Number(number.value) !== size) number.value = size;
+    cancelAnimationFrame(labelFrame); // geseran cepat cukup digambar sekali per bingkai
+    labelFrame = requestAnimationFrame(renderLabelPreview);
+}
+
+function renderLabelPreview() {
+    const { items, copies, assetId, skipped } = labelJob;
+    const layout = labelLayout(labelSize);
+    const total = items.length * copies;
+    const pages = Math.ceil(total / layout.perPage);
+    const shown = Math.min(pages, PREVIEW_PAGES);
+    const mm = px => (px * 25.4 / 96).toFixed(0);
+
+    previewEndpoint = `/barcodes/pdf?${new URLSearchParams({ copies, size: labelSize, ...(assetId && { asset_id: assetId }) })}`;
+    document.getElementById('labelSizeInfo').textContent =
+        `Lebar mengikuti: ${Math.round(layout.barcodeWidth)} px. Hasil cetak ${mm(layout.barcodeWidth)} x ${mm(labelSize)} mm, ${layout.perPage} label per halaman.`;
+
+    // Kode terpanjang punya garis paling tipis
+    const barMm = layout.barcodeWidth * 25.4 / 96 / Math.max(...items.map(i => encodeCode128(i.barcode_code).width));
+    const safe = Math.ceil(labelSize * SAFE_BAR_MM / barMm);
+    const tooMany = pages > LABEL_SHEET.maxPages;
+    const warning = tooMany ? `Hasilnya ${pages} halaman, maksimal ${LABEL_SHEET.maxPages}. Kecilkan barcode atau kurangi jumlah label.`
+        : barMm >= SAFE_BAR_MM ? ''
+        : `Garisnya tipis, mungkin sulit dibaca scanner. ${safe <= LABEL_SIZE.max ? `Disarankan minimal ${safe} px.` : 'Kodenya terlalu panjang, coba scan satu lembar dulu.'}`;
+    const note = document.getElementById('labelSizeWarning');
+    if (note.textContent !== warning) note.textContent = warning; // jangan dibacakan ulang tiap geseran
+    document.getElementById('btnDownloadPdf').disabled = tooMany;
+
+    document.getElementById('printPaperContent').innerHTML = `
+        <p class="label-summary">${total} label, ${pages} halaman A4.${pages > shown ? ` Pratinjau menampilkan ${shown} halaman pertama.` : ''}${skipped ? ` ${skipped} barang dilewati karena kodenya kosong atau tidak valid.` : ''}</p>
+        ${Array.from({ length: shown }, (_, p) => labelSheetSvg(
+            Array.from({ length: Math.min(layout.perPage, total - p * layout.perPage) }, (_, i) => items[Math.floor((p * layout.perPage + i) / copies)]), p + 1, layout)).join('')}`;
+}
+
+function setupLabelSize() {
+    const range = document.getElementById('labelSizeRange');
+    const number = document.getElementById('labelSize');
+    [range, number].forEach(el => { el.min = LABEL_SIZE.min; el.max = LABEL_SIZE.max; });
+    document.getElementById('labelSizeLimits').textContent = `(${LABEL_SIZE.min} sampai ${LABEL_SIZE.max})`;
+    range.addEventListener('input', () => setLabelSize(range.valueAsNumber));
+    // Selagi mengetik ("1" menuju "120") angka di luar batas dibiarkan; dirapikan setelah selesai
+    number.addEventListener('input', () => { if (number.value && number.validity.valid) setLabelSize(number.valueAsNumber); });
+    number.addEventListener('change', () => {
+        const typed = number.valueAsNumber;
+        number.value = Number.isNaN(typed) ? labelSize : Math.min(LABEL_SIZE.max, Math.max(LABEL_SIZE.min, Math.round(typed)));
+        setLabelSize(number.valueAsNumber);
+    });
+    document.getElementById('btnResetLabelSize').addEventListener('click', () => setLabelSize(LABEL_SIZE.initial));
+}
+
+const labelContext = document.createElement('canvas').getContext('2d');
+
 /** Satu halaman A4 berisi label, dengan ukuran yang sama seperti PDF-nya. */
-function labelSheetSvg(items, pageNumber) {
+function labelSheetSvg(items, pageNumber, layout) {
     const S = LABEL_SHEET;
-    const w = (S.width - S.margin * 2) / S.cols, h = (S.height - S.margin * 2) / S.rows, inner = w - S.pad * 2;
-    const ctx = document.createElement('canvas').getContext('2d');
+    const { width: w, height: h, pad } = S.label, inner = w - pad * 2;
     const measure = (text, size, bold) => {
-        ctx.font = `${bold ? 'bold ' : ''}${size}px Helvetica, Arial, sans-serif`;
-        return ctx.measureText(text).width;
+        labelContext.font = `${bold ? 'bold ' : ''}${size}px Helvetica, Arial, sans-serif`;
+        return labelContext.measureText(text).width;
     };
-    const line = (text, x, y, size, attrs) => // y PDF = tepi atas huruf, y SVG = garis dasar
-        `<text x="${x + w / 2}" y="${y + size * 0.72}" font-size="${size}" text-anchor="middle" ${attrs}>${escapeHtml(text)}</text>`;
+    const line = (text, y, size, attrs) => // y PDF = tepi atas huruf, y SVG = garis dasar
+        `<text x="${w / 2}" y="${y + size * 0.72}" font-size="${size}" text-anchor="middle" ${attrs}>${escapeHtml(text)}</text>`;
 
     const labels = items.map((item, i) => {
-        const x = S.margin + (i % S.cols) * w, y = S.margin + Math.floor(i / S.cols) * h;
+        const { x, y } = layout.position(i);
         const { width, bars } = encodeCode128(item.barcode_code);
         const unit = inner / width;
         const codeSize = Math.min(S.code.size, S.code.size * inner / measure(item.barcode_code, S.code.size, true));
@@ -2845,11 +3185,13 @@ function labelSheetSvg(items, pageNumber) {
         while (name.length > 1 && measure(name === item.name ? name : `${name}…`, S.name.size) > inner) name = name.slice(0, -1);
         if (name !== item.name) name = `${name.trimEnd()}…`;
         return `
-            <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#94a3b8" stroke-width="0.4" stroke-dasharray="2 2"/>
-            ${line(item.barcode_code, x, y + S.code.y, codeSize, 'font-weight="700"')}
-            <path d="${bars.map(b => `M${(x + S.pad + b.x * unit).toFixed(3)} ${y + S.bars.y}h${(b.w * unit).toFixed(3)}v${S.bars.height}h-${(b.w * unit).toFixed(3)}z`).join('')}"/>
-            ${line(name, x, y + S.name.y, S.name.size, '')}
-            ${line(COMPANY.name, x, y + S.company.y, S.company.size, 'fill="#475569"')}`;
+            <g transform="translate(${x} ${y}) scale(${layout.scale})">
+            <rect width="${w}" height="${h}" fill="none" stroke="#94a3b8" stroke-width="0.4" stroke-dasharray="2 2"/>
+            ${line(item.barcode_code, S.code.y, codeSize, 'font-weight="700"')}
+            <path d="${bars.map(b => `M${(pad + b.x * unit).toFixed(3)} ${S.bars.y}h${(b.w * unit).toFixed(3)}v${S.bars.height}h-${(b.w * unit).toFixed(3)}z`).join('')}"/>
+            ${line(name, S.name.y, S.name.size, '')}
+            ${line(COMPANY.name, S.company.y, S.company.size, 'fill="#475569"')}
+            </g>`;
     }).join('');
     return `<svg class="label-sheet" viewBox="0 0 ${S.width} ${S.height}" role="img" aria-label="Halaman ${pageNumber}, ${items.length} label" font-family="Helvetica, Arial, sans-serif">${labels}</svg>`;
 }

@@ -59,6 +59,22 @@ public class ItemRows extends VBox {
         addRow();
     }
 
+    /** Isi dengan baris-baris dari surat yang sudah ada. */
+    public void load(List<JsonNode> choices, JsonNode items, String noteKey) {
+        reset(choices);
+        rows.getChildren().clear();
+        for (JsonNode i : items) {
+            Row row = addRow();
+            choices.stream().filter(a -> a.path("asset_id").asInt() == i.path("asset_id").asInt()).findFirst().ifPresent(row.asset::setChoice);
+            row.qty.setText(i.path("quantity").asText());
+            row.note.setText(i.path(noteKey).isTextual() ? i.path(noteKey).asText() : "");
+        }
+        list().forEach(Row::showStock);
+    }
+
+    /** Belum ada barang yang dipilih. */
+    public boolean isBlank() { return list().stream().allMatch(r -> r.id() == null); }
+
     /** Perbarui angka stok tanpa menghapus isian. */
     public void refreshStock(List<JsonNode> choices) {
         assets = choices;

@@ -27,7 +27,7 @@ public final class PermissionKeys {
         add("Master Data", "sub_location", "Lokasi Penyimpanan");
         add("Master Data", "sub_status", "Status Inventaris");
         add("Master Data", "sub_supplier", "Supplier / Vendor");
-        add("Operasional & Transaksi", "sub_inbound", "Barang Masuk (Penerimaan)");
+        add("Operasional & Transaksi", "sub_inbound", "Barang Masuk");
         add("Operasional & Transaksi", "sub_outbound", "Barang Keluar (Habis Pakai)");
         add("Operasional & Transaksi", "sub_stock_opname", "Stock Opname");
         add("Laporan & Cetak", "sub_report_history", "Log Sirkulasi Aset");

@@ -32,6 +32,10 @@ public class Banner extends HBox {
 
     public void info(String message) { display("banner-info", "server-off", "#92400e", message, null, null); }
 
+    public void warn(String message, String actionText, Runnable onAction) {
+        display("banner-info", "triangle-alert", "#92400e", message, actionText, onAction);
+    }
+
     public void error(String message) { display("banner-error", "triangle-alert", "#b91c1c", message, null, null); }
 
     public void error(String message, String actionText, Runnable onAction) {

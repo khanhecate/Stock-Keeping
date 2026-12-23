@@ -61,14 +61,17 @@ function render(doc, report, signature) {
     y = doc.y + 10;
 
     doc.fillColor(INK).font('Helvetica').fontSize(9.5);
-    report.meta.forEach(([left, right]) => {
-        const half = width / 2 - 6;
+    const half = width / 2 - 6;
+    const metaHeight = ([left, right]) => Math.max(doc.heightOfString(left || ' ', { width: right ? half : width }), doc.heightOfString(right || ' ', { width: half }));
+    const drawMeta = pair => {
+        const [left, right] = pair;
         const leftWidth = right ? half : width;
-        const height = Math.max(doc.heightOfString(left || ' ', { width: leftWidth }), doc.heightOfString(right || ' ', { width: half }));
+        const height = metaHeight(pair);
         doc.text(left || '', MARGIN, y, { width: leftWidth });
         doc.text(right || '', MARGIN + width / 2 + 6, y, { width: half, align: 'right' });
         y += height + 4;
-    });
+    };
+    report.meta.forEach(drawMeta);
     y += 6;
 
     // Kotak Dari / Kepada (surat jalan)
@@ -101,20 +104,19 @@ function render(doc, report, signature) {
     const widths = report.columns.map(c => c.width / totalUnits * width);
     const aligns = report.columns.map(c => c.align);
     const headers = report.columns.map(c => c.label);
-    y += drawRow(doc, headers, widths, y, { header: true });
-
-    if (report.rows.length === 0) y += drawRow(doc, [report.empty], [width], y, { aligns: ['center'] });
-    report.rows.forEach((cells, index) => {
-        if (y + rowHeight(doc, cells, widths) > bottom()) {
-            doc.addPage();
-            y = MARGIN;
-            y += drawRow(doc, headers, widths, y, { header: true });
-        }
-        y += drawRow(doc, cells, widths, y, { shaded: index % 2 === 1, aligns });
-    });
-
-    // Ringkasan dan catatan
-    y += 8;
+    const drawTable = rows => {
+        y += drawRow(doc, headers, widths, y, { header: true });
+        if (rows.length === 0) y += drawRow(doc, [report.empty], [width], y, { aligns: ['center'] });
+        rows.forEach((cells, index) => {
+            if (y + rowHeight(doc, cells, widths) > bottom()) {
+                doc.addPage();
+                y = MARGIN;
+                y += drawRow(doc, headers, widths, y, { header: true });
+            }
+            y += drawRow(doc, cells, widths, y, { shaded: index % 2 === 1, aligns });
+        });
+        y += 8;
+    };
     const paragraph = (text, font, size, color) => {
         doc.font(font).fontSize(size);
         const height = doc.heightOfString(text, { width });
@@ -122,6 +124,25 @@ function render(doc, report, signature) {
         doc.fillColor(color).font(font).fontSize(size).text(text, MARGIN, y, { width });
         y += height + 3;
     };
+
+    if (report.sections.length === 0) drawTable(report.rows);
+    report.sections.forEach((section, i) => {
+        if (i > 0) y += 12;
+        // Judul bagian tidak boleh tertinggal di bawah halaman tanpa tabelnya
+        doc.font('Helvetica-Bold').fontSize(9.5);
+        const heading = section.meta.reduce((sum, pair) => sum + metaHeight(pair) + 4, 0);
+        ensureSpace(heading + 2 + rowHeight(doc, headers, widths) + (section.rows.length ? rowHeight(doc, section.rows[0], widths) : 0));
+        section.meta.forEach((pair, line) => {
+            doc.fillColor(INK).font(line === 0 ? 'Helvetica-Bold' : 'Helvetica').fontSize(9.5);
+            drawMeta(pair);
+        });
+        y += 2;
+        drawTable(section.rows);
+        paragraph(section.summary, 'Helvetica-Bold', 9.5, INK);
+    });
+    if (report.sections.length) y += 6;
+
+    // Ringkasan dan catatan
     report.summary.forEach(t => paragraph(t, 'Helvetica-Bold', 9.5, INK));
     report.notes.forEach(t => paragraph(t, 'Helvetica', 8.5, MUTED));
 

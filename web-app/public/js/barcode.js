@@ -37,14 +37,33 @@ function encodeCode128(text) {
     return { width: x + QUIET_ZONE, bars };
 }
 
-/** Ukuran lembar label (poin, A4). Dipakai PDF dan pratinjaunya supaya selalu sama. */
+/** Lembar dan label pada ukuran awal (poin, A4). Dipakai PDF dan pratinjaunya supaya selalu sama. */
 const LABEL_SHEET = {
-    width: 595.28, height: 841.89, margin: 28, cols: 3, rows: 8, maxLabels: 2400,
-    pad: 8,
+    width: 595.28, height: 841.89, margin: 28, maxLabels: 2400, maxPages: 100,
+    label: { width: 179.76, height: 98.236, pad: 8 },
     code: { y: 7, size: 11 },
-    bars: { y: 23, height: 38 },
+    bars: { y: 23, height: 37.5 },
     name: { y: 66, size: 7.5 },
     company: { y: 77, size: 6 }
 };
 
-if (typeof module !== 'undefined') module.exports = { encodeCode128, CODE128_PATTERNS, LABEL_SHEET };
+/** Tinggi garis barcode dalam px (96 px = 1 inci). Hanya ini yang diatur pengguna. */
+const LABEL_SIZE = { min: 30, max: 150, initial: 50 };
+const POINTS_PER_PX = 0.75;
+
+/** Tata letak untuk satu tinggi barcode: seluruh label diperbesar dengan skala yang sama, jadi perbandingannya tetap. */
+function labelLayout(size) {
+    const S = LABEL_SHEET;
+    const scale = size * POINTS_PER_PX / S.bars.height;
+    const w = S.label.width * scale, h = S.label.height * scale;
+    const cols = Math.floor((S.width - S.margin * 2) / w + 1e-6);
+    const rows = Math.floor((S.height - S.margin * 2) / h + 1e-6);
+    return {
+        scale, cols, rows, perPage: cols * rows,
+        barcodeWidth: (S.label.width - S.label.pad * 2) * scale / POINTS_PER_PX, // px, termasuk spasi kosong di kiri dan kanan
+        /** Pojok kiri atas label ke-n pada halamannya. */
+        position: slot => ({ x: (S.width - cols * w) / 2 + (slot % cols) * w, y: S.margin + Math.floor(slot / cols) * h })
+    };
+}
+
+if (typeof module !== 'undefined') module.exports = { encodeCode128, CODE128_PATTERNS, LABEL_SHEET, LABEL_SIZE, labelLayout };

@@ -163,6 +163,23 @@ CREATE TABLE IF NOT EXISTS app_logo (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
+-- 9d. Table: document_counters (urutan terakhir tiap deret nomor surat; series = nomor dengan # di tempat urutannya)
+CREATE TABLE IF NOT EXISTS document_counters (
+    doc_type VARCHAR(20) NOT NULL,
+    series VARCHAR(100) NOT NULL,
+    last_number INT NOT NULL,
+    PRIMARY KEY (doc_type, series)
+) ENGINE=InnoDB;
+
+-- 9e. Table: opname_reports (nomor Berita Acara Stock Opname; periode yang sama selalu bernomor sama)
+CREATE TABLE IF NOT EXISTS opname_reports (
+    date_from DATE NOT NULL,
+    date_to DATE NOT NULL,
+    doc_number VARCHAR(100) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (date_from, date_to)
+) ENGINE=InnoDB;
+
 -- 10. Table: loans (Peminjaman Aset)
 CREATE TABLE IF NOT EXISTS loans (
     loan_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -197,10 +214,24 @@ CREATE TABLE IF NOT EXISTS outbounds (
     outbound_date DATE NOT NULL,
     purpose TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    revision INT NOT NULL DEFAULT 0, -- 0 = asli, 1 = revisi pertama
+    revised_by VARCHAR(100) DEFAULT NULL,
+    revised_at DATETIME DEFAULT NULL,
     INDEX idx_outbounds_batch (batch_id),
     FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE RESTRICT,
     FOREIGN KEY (location_id) REFERENCES locations(location_id) ON DELETE RESTRICT,
     CONSTRAINT fk_outbounds_origin FOREIGN KEY (origin_location_id) REFERENCES locations(location_id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- 11a2. Table: outbound_revisions (isi surat jalan sebelum direvisi)
+CREATE TABLE IF NOT EXISTS outbound_revisions (
+    revision_id INT AUTO_INCREMENT PRIMARY KEY,
+    delivery_number VARCHAR(100) NOT NULL,
+    revision INT NOT NULL,            -- nomor revisi dari isi ini (0 = asli)
+    content MEDIUMTEXT NOT NULL,      -- JSON baris outbounds
+    revised_by VARCHAR(100) DEFAULT NULL,
+    revised_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_outbound_revisions_number (delivery_number)
 ) ENGINE=InnoDB;
 
 -- 11b. Table: inbounds (Penerimaan Barang / Barang Masuk)
@@ -212,7 +243,8 @@ CREATE TABLE IF NOT EXISTS inbounds (
     location_id INT DEFAULT NULL, -- lokasi penerima; kosong = catatan lama
     quantity INT NOT NULL,
     inbound_date DATE NOT NULL,
-    doc_number VARCHAR(100) DEFAULT NULL,
+    doc_number VARCHAR(100) DEFAULT NULL, -- nomor dokumen dari supplier
+    receipt_number VARCHAR(100) DEFAULT NULL, -- nomor penerimaan otomatis
     notes TEXT,
     received_by VARCHAR(100) DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

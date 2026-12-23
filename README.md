@@ -2,10 +2,19 @@
 
 Sistem manajemen inventaris dan ruang rapat kantor. Satu database MySQL/MariaDB (`inventory_db`) dipakai oleh dua antarmuka:
 
-| Antarmuka | Teknologi | Folder |
-|---|---|---|
-| **Desktop** | Java 17+, JavaFX 21, JDBC, JasperReports, Apache POI | `src/` |
-| **Web** | Node.js 18+, Express 5, vanilla JS | `web-app/` |
+| Antarmuka | Untuk apa | Teknologi | Folder |
+|---|---|---|---|
+| **Web** (versi lengkap) | Semua fitur, dibuka dari browser | Node.js 18+, Express 5, vanilla JS | `web-app/` |
+| **Desktop** (versi lite) | Komputer berspesifikasi rendah, dan lokasi dengan koneksi lambat atau sering terputus | Java 17+, JavaFX 21, JDBC, JasperReports, Apache POI | `src/` |
+
+### Desktop: versi lite yang tetap jalan saat offline
+
+Desktop sengaja dibuat ringkas: fokus ke data barang, Barang Masuk, Barang Keluar, dan Stock Opname. Cocok untuk komputer gudang yang spesifikasinya rendah atau koneksinya tidak stabil.
+
+- **Bisa dipakai offline sampai 3 hari**, dihitung sejak login terakhir yang diverifikasi server. Setelah itu perlu login sekali saat server terhubung. Setiap akun juga harus pernah login online di komputer tersebut.
+- **Barang Masuk dan Barang Keluar tetap bisa dicatat** saat server terputus. Transaksinya disimpan di komputer dan dikirim otomatis begitu server terhubung lagi. Yang belum terkirim terlihat di menu *Belum Terkirim*.
+- **Data terakhir tetap tampil** di formulir dan riwayat transaksi, lengkap dengan waktu pengambilannya.
+- Pekerjaan lain, seperti Stock Opname, master data, dan revisi surat jalan, tetap butuh koneksi ke server.
 
 ## Daftar isi
 - [Fitur](#fitur)
@@ -19,18 +28,23 @@ Sistem manajemen inventaris dan ruang rapat kantor. Satu database MySQL/MariaDB 
 
 ## Fitur
 
-Fitur yang tersedia di Web dan Desktop:
+Fitur yang tersedia di Web dan Desktop, kecuali yang ditandai:
 
 - **Login** dengan username dan password. Password disimpan sebagai hash PBKDF2-SHA256 (format sama di Web dan Desktop).
 - **Hak akses per divisi (policy):** admin mencentang modul yang boleh dipakai tiap divisi. Menu yang tidak dicentang tidak tampil. Di Web, server juga menolak (403) akses ke modul yang tidak dicentang.
 - **Manajemen user:** lihat, tambah, ubah, dan nonaktifkan user; ubah password sendiri.
-- **Master data:** aset/barang, kategori, lokasi penyimpanan, status, supplier, ruang rapat (tambah, ubah, hapus).
+- **Master data:** aset/barang, kategori, lokasi penyimpanan, status, supplier (tambah, ubah, hapus). Ruang rapat hanya di Web.
 - **Barcode aset otomatis** dengan format `AST-YYYY-XXX`.
 - **Stok per lokasi:** tiap barang punya stok di Kantor (HO) dan di setiap gudang. Formulir pengiriman menampilkan stok di lokasi asal, dan menolak bila kurang.
 - **Barang masuk (penerimaan)** dari supplier dengan nomor dokumen. Stok bertambah di lokasi yang dipilih.
+- **Nomor surat otomatis** untuk Surat Jalan, Penerimaan Barang, dan Berita Acara Stock Opname. Templatenya diatur di Pengaturan Aplikasi, misalnya `SR(TAHUN)(BULAN)(TANGGAL)(NOMOR URUT)` menjadi `SR20261223001`.
+- **Revisi surat jalan**: nomor berikutnya sudah terisi di formulir Barang Keluar dan boleh diganti. Mengisi nomor yang sudah ada berarti merevisi surat itu: isinya diganti, stoknya disesuaikan, dan isi lamanya disimpan di tabel `outbound_revisions`. Di Desktop, revisi butuh koneksi ke server.
+- **Laporan Stok Barang** (hanya Web) per periode (1 bulan, 2 bulan, 1 tahun, atau tanggal sendiri) untuk semua atau gudang tertentu: stok awal, masuk, keluar, selisih opname, dan stok akhir. Bisa dicetak atau diunduh sebagai Excel.
+- **Kartu stok** (hanya Web) untuk semua atau beberapa barang sekaligus, bisa disaring barang masuk atau keluar saja, dan stok di bawah atau di atas jumlah tertentu.
+- **Label barcode** (hanya Web, PDF A4): tinggi barcode diatur dengan penggeser atau angka px di pratinjau (30 sampai 150 px), lebarnya mengikuti.
 - **Barang keluar** ke pelanggan mengurangi stok di lokasi asal. Barang keluar ke gudang sendiri memindahkan stok, totalnya tetap.
-- **Peminjaman aset** dengan pengurangan stok otomatis dan **pengembalian** yang mengembalikan stok.
-- **Booking ruang rapat** dengan pengecekan bentrok jadwal.
+- **Peminjaman aset** (hanya Web) dengan pengurangan stok otomatis dan **pengembalian** yang mengembalikan stok.
+- **Booking ruang rapat** (hanya Web) dengan pengecekan bentrok jadwal.
 - **Stock opname:** penyesuaian stok sistem terhadap stok fisik, per lokasi.
 - **Laporan** ke Excel (`.xlsx`) dan log sirkulasi (masuk, keluar, peminjaman).
 
@@ -43,7 +57,8 @@ Fitur yang **tidak sama** di dua antarmuka. Daftar ini berdasarkan pembacaan kod
 | Fitur | Di Web | Di Desktop |
 |---|---|---|
 | Dashboard statistik | Total aset, total stok, pinjaman aktif, booking hari ini, stok menipis (qty ≤ 2), pinjaman dan booking terbaru, stok per kategori | Hanya halaman sambutan |
-| Persetujuan booking | Status `Pending` lalu `Approved` atau `Rejected` | Booking langsung `Approved` |
+| Peminjaman aset dan booking ruang rapat | Ada, booking dengan persetujuan (`Pending`, `Approved`, `Rejected`) | Tidak ada (versi lite) |
+| Laporan stok per periode, kartu stok, label barcode | Ada | Tidak ada |
 | Akses banyak pengguna | Dibuka dari browser lewat LAN kantor | Satu mesin per instalasi |
 | Mode gelap dan terang | Ada | Tidak ada |
 | Mode demo tanpa database | Memakai data contoh di memori kalau DB mati | Gagal dengan pesan koneksi |
@@ -54,13 +69,11 @@ Fitur yang **tidak sama** di dua antarmuka. Daftar ini berdasarkan pembacaan kod
 
 | Fitur | Di Desktop | Di Web |
 |---|---|---|
-| Cetak PDF | Laporan aset, peminjaman, ruang rapat, dan stock opname lewat JasperReports (`src/main/resources/reports/*.jrxml`) | Pratinjau cetak HTML dari browser (bisa disimpan sebagai PDF lewat dialog cetak) |
-| Selesaikan booking | Tombol di *List Room Booking* mengubah status jadi `Completed` | Tidak ada status `Completed` |
+| Dipakai offline | Sampai 3 hari, transaksi dikirim otomatis setelah terhubung | Butuh koneksi ke server |
 | Ekspor Excel stock opname dan riwayat aset | Ada | Ekspor Excel hanya untuk aset/stok, peminjaman, dan booking |
 
 ### Ketidakcocokan yang perlu diperbaiki
 
-- **Booking `Completed` masih memblokir jadwal di Web.** Pengecekan bentrok di Web hanya mengabaikan status `Rejected`. Booking yang sudah diselesaikan lewat Desktop tetap dianggap bentrok.
 - **Skema `departments` dan `department_permissions`** ada di `schema.sql` tapi tidak dipakai Web maupun Desktop. Hak akses sebenarnya memakai `access_roles`.
 - **Menu *Log User* tidak ada di Desktop** karena belum ada tabel pencatat aktivitas pengguna.
 - **Stock opname tidak menyimpan riwayat selisih.** Stok hanya diganti dengan hasil hitung fisik.
@@ -168,6 +181,7 @@ Kalau database lama kamu sudah ada dari versi sebelumnya, jalankan migrasi berur
 - `web-app/database/migrations/002_unify_access_roles.sql` (MariaDB): tabel `access_roles` dan kolom `users.access_id`, `divisi`, `level`.
 - `web-app/database/migrations/003_add_inbounds.sql`: tabel `inbounds` (Barang Masuk) dan izin `sub_inbound` untuk divisi yang sudah boleh Barang Keluar.
 - `web-app/database/migrations/014_stock_per_location.sql`: tabel `asset_stocks` (stok per lokasi) dan lokasi Kantor (HO). Dijalankan otomatis setiap server Web menyala. Stok lama masuk ke lokasi utama barangnya.
+- `web-app/database/migrations/015_document_numbers.sql`: kolom `inbounds.receipt_number`, urutan nomor surat, nomor Berita Acara Stock Opname, dan riwayat revisi surat jalan. Dijalankan otomatis setiap server Web menyala.
 
 ### 5. Jalankan Web
 
