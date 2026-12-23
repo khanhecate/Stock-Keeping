@@ -37,28 +37,22 @@ public class UserDAO {
         return user;
     }
 
-    /** Cek login. Password lama yang masih polos otomatis di-hash saat login berhasil. */
-    public User login(String username, String password) {
-        if (conn == null) {
-            throw new RuntimeException("Koneksi ke database gagal. Pastikan MySQL sudah berjalan!");
-        }
+    /**
+     * Cek login. null = username atau password salah, atau akunnya nonaktif. Gangguan database dilempar sebagai SQLException,
+     * supaya tidak terlihat seperti password salah. Password lama yang masih polos di-hash saat login berhasil.
+     */
+    public User authenticate(String username, String password) throws SQLException {
+        if (conn == null) throw new SQLException("Koneksi ke database gagal");
         try (PreparedStatement ps = conn.prepareStatement(SELECT_USER + "WHERE u.username = ? AND u.is_active = 1")) {
             ps.setString(1, username);
             ResultSet rs = ps.executeQuery();
-            if (rs.next()) {
-                User user = map(rs);
-                if (PasswordUtil.verify(password, user.getPassword())) {
-                    if (!PasswordUtil.isHashed(user.getPassword())) {
-                        changePassword(user.getUserId(), password);
-                    }
-                    user.setPassword(null);
-                    return user;
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("Error Login: " + e.getMessage());
+            if (!rs.next()) return null;
+            User user = map(rs);
+            if (!PasswordUtil.verify(password, user.getPassword())) return null;
+            if (!PasswordUtil.isHashed(user.getPassword())) changePassword(user.getUserId(), password);
+            user.setPassword(null);
+            return user;
         }
-        return null;
     }
 
     public List<User> search(String keyword) {

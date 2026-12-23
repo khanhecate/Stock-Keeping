@@ -1,6 +1,7 @@
 package com.inventory.controller;
 
-import com.inventory.dao.AssetHistoryDAO;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.inventory.api.ApiClient;
 import com.inventory.model.AssetHistory;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
@@ -13,6 +14,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -24,8 +26,7 @@ public class ReportAssetController {
     @FXML private TableColumn<AssetHistory, String> colDate, colBarcode, colAsset, colTransType, colLocation, colPurpose;
     @FXML private TableColumn<AssetHistory, Integer> colQty;
 
-    private AssetHistoryDAO historyDao = new AssetHistoryDAO();
-    private List<AssetHistory> allData;
+    private List<AssetHistory> allData = new ArrayList<>();
 
     @FXML
     public void initialize() {
@@ -45,8 +46,31 @@ public class ReportAssetController {
     }
 
     private void loadData() {
-        allData = historyDao.getAllHistory();
-        tableOutbound.setItems(FXCollections.observableArrayList(allData));
+        // Rumus stok awal dan perpindahan gudang ada di server Web, supaya laporannya sama
+        tableOutbound.setPlaceholder(new Label("Memuat riwayat..."));
+        ApiClient.run(() -> {
+            ApiClient.ping();
+            return ApiClient.get("/reports/history?start_date=2000-01-01&end_date=2999-12-31").path("data");
+        }, data -> {
+            allData = new ArrayList<>();
+            for (JsonNode r : data) {
+                AssetHistory h = new AssetHistory();
+                h.setTransDate(text(r, "trans_date"));
+                h.setBarcodeCode(text(r, "barcode_code"));
+                h.setAssetName(text(r, "asset_name"));
+                h.setTransType(text(r, "trans_type"));
+                h.setQuantity(r.path("quantity").asInt());
+                h.setLocation(text(r, "location"));
+                h.setPurpose(text(r, "purpose"));
+                allData.add(h);
+            }
+            tableOutbound.setPlaceholder(new Label("Tidak ada riwayat."));
+            handleFilter();
+        }, e -> tableOutbound.setPlaceholder(new Label("Riwayat belum bisa dimuat. " + e.getMessage())));
+    }
+
+    private static String text(JsonNode r, String key) {
+        return r.path(key).isTextual() ? r.path(key).asText() : "";
     }
 
     @FXML

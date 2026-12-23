@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS locations (
     name VARCHAR(100) NOT NULL,
     description TEXT,
     address VARCHAR(255) DEFAULT NULL, -- alamat lengkap, dipakai di surat jalan
+    is_office TINYINT(1) NOT NULL DEFAULT 0, -- 1 = Kantor (HO): alamatnya dari Pengaturan Aplikasi, tidak bisa dihapus
     is_deleted TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
@@ -116,16 +117,26 @@ CREATE TABLE IF NOT EXISTS assets (
     name VARCHAR(150) NOT NULL,
     category_id INT NOT NULL,
     supplier_id INT,
-    location_id INT,
+    location_id INT, -- lokasi utama; stok sebenarnya per lokasi ada di asset_stocks
     specification TEXT,
     status VARCHAR(50) NOT NULL DEFAULT 'Tersedia',
-    quantity INT NOT NULL DEFAULT 1,
+    quantity INT NOT NULL DEFAULT 1, -- total semua lokasi, selalu sama dengan jumlah di asset_stocks
     unit VARCHAR(20) NOT NULL DEFAULT 'pcs',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     is_deleted TINYINT(1) NOT NULL DEFAULT 0,
     FOREIGN KEY (category_id) REFERENCES categories(category_id) ON DELETE RESTRICT,
     FOREIGN KEY (supplier_id) REFERENCES suppliers(supplier_id) ON DELETE SET NULL,
     FOREIGN KEY (location_id) REFERENCES locations(location_id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- 9a. Table: asset_stocks (stok tiap barang di tiap lokasi)
+CREATE TABLE IF NOT EXISTS asset_stocks (
+    asset_id INT NOT NULL,
+    location_id INT NOT NULL,
+    quantity INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (asset_id, location_id),
+    FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE CASCADE,
+    FOREIGN KEY (location_id) REFERENCES locations(location_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- 9b. Table: asset_images (gambar barang)
@@ -158,6 +169,7 @@ CREATE TABLE IF NOT EXISTS loans (
     pic_name VARCHAR(100) NOT NULL,
     division VARCHAR(100) NOT NULL,
     asset_id INT NOT NULL,
+    location_id INT DEFAULT NULL, -- lokasi asal stok yang dipinjam
     location_destination VARCHAR(150),
     loan_date DATE NOT NULL,
     return_date_estimate DATE,
@@ -175,6 +187,7 @@ CREATE TABLE IF NOT EXISTS outbounds (
     batch_id INT DEFAULT NULL, -- outbound_id baris pertama; baris dengan batch sama = satu pengiriman
     origin_name VARCHAR(150) DEFAULT NULL,
     origin_address VARCHAR(255) DEFAULT NULL, -- salinan alamat asal saat dikirim
+    origin_location_id INT DEFAULT NULL, -- lokasi yang stoknya berkurang; kosong = catatan lama sebelum stok per lokasi
     asset_id INT NOT NULL,
     location_id INT DEFAULT NULL, -- gudang tujuan (kosong bila ke pelanggan)
     customer_name VARCHAR(150) DEFAULT NULL,
@@ -186,7 +199,8 @@ CREATE TABLE IF NOT EXISTS outbounds (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_outbounds_batch (batch_id),
     FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE RESTRICT,
-    FOREIGN KEY (location_id) REFERENCES locations(location_id) ON DELETE RESTRICT
+    FOREIGN KEY (location_id) REFERENCES locations(location_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_outbounds_origin FOREIGN KEY (origin_location_id) REFERENCES locations(location_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- 11b. Table: inbounds (Penerimaan Barang / Barang Masuk)
@@ -195,6 +209,7 @@ CREATE TABLE IF NOT EXISTS inbounds (
     batch_id INT DEFAULT NULL, -- inbound_id baris pertama; baris dengan batch sama = satu penerimaan
     asset_id INT NOT NULL,
     supplier_id INT DEFAULT NULL,
+    location_id INT DEFAULT NULL, -- lokasi penerima; kosong = catatan lama
     quantity INT NOT NULL,
     inbound_date DATE NOT NULL,
     doc_number VARCHAR(100) DEFAULT NULL,
@@ -203,19 +218,44 @@ CREATE TABLE IF NOT EXISTS inbounds (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_inbounds_batch (batch_id),
     FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE RESTRICT,
-    FOREIGN KEY (supplier_id) REFERENCES suppliers(supplier_id) ON DELETE SET NULL
+    FOREIGN KEY (supplier_id) REFERENCES suppliers(supplier_id) ON DELETE SET NULL,
+    CONSTRAINT fk_inbounds_location FOREIGN KEY (location_id) REFERENCES locations(location_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- 11c. Table: stock_opnames (riwayat penyesuaian stok)
 CREATE TABLE IF NOT EXISTS stock_opnames (
     opname_id INT AUTO_INCREMENT PRIMARY KEY,
     asset_id INT NOT NULL,
+    location_id INT DEFAULT NULL, -- lokasi yang dihitung; kosong = opname lama untuk semua lokasi
     system_qty INT NOT NULL,
     physical_qty INT NOT NULL,
+    late_change INT NOT NULL DEFAULT 0, -- transaksi yang baru diketahui setelah opname
     notes TEXT,
     opname_by VARCHAR(100) DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE RESTRICT
+    FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_opnames_location FOREIGN KEY (location_id) REFERENCES locations(location_id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- 11c2. Table: sync_transactions (transaksi dari Desktop, termasuk yang dicatat offline)
+CREATE TABLE IF NOT EXISTS sync_transactions (
+    sync_id INT AUTO_INCREMENT PRIMARY KEY,
+    client_code VARCHAR(64) NOT NULL,          -- kode unik dari Desktop, mencegah pencatatan ganda
+    type ENUM('inbound','outbound') NOT NULL,
+    payload TEXT NOT NULL,                     -- JSON isi transaksi
+    payload_hash CHAR(64) NOT NULL,
+    status ENUM('applied','review','rejected') NOT NULL,
+    reason VARCHAR(1000) DEFAULT NULL,         -- alasan masuk Perlu Diperiksa
+    batch_id INT DEFAULT NULL,                 -- transaksi yang dihasilkan
+    user_id INT NOT NULL,
+    user_name VARCHAR(100) NOT NULL,
+    recorded_at DATETIME NOT NULL,             -- waktu dicatat, sudah dikoreksi ke jam server
+    received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    reviewed_by VARCHAR(100) DEFAULT NULL,
+    reviewed_at DATETIME DEFAULT NULL,
+    review_note VARCHAR(500) DEFAULT NULL,
+    UNIQUE KEY uq_sync_code (client_code),
+    INDEX idx_sync_status (status)
 ) ENGINE=InnoDB;
 
 -- 11d. Table: module_settings (modul yang dimatikan admin; tanpa baris = aktif)

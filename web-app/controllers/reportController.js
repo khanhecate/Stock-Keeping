@@ -1,6 +1,7 @@
 const { getPool, isDbConnected } = require('../config/database');
 const { todayWIB } = require('../utils/rules');
 const COMPANY = require('../public/js/company');
+const { withStocks, stockText } = require('../utils/stock');
 const ExcelJS = require('exceljs');
 
 async function getAssetHistory(req, res) {
@@ -11,12 +12,12 @@ async function getAssetHistory(req, res) {
             let sql = `
                 SELECT DATE(a.created_at) AS trans_date, a.barcode_code, a.name AS asset_name,
                        'Barang Masuk' AS trans_type,
-                       -- Stok awal = stok sekarang + keluar + masih dipinjam - diterima - selisih stock opname
+                       -- Pindah antar gudang tidak mengubah total. Stok awal = stok sekarang + keluar + masih dipinjam - diterima - selisih stock opname
                        GREATEST(0, a.quantity
-                           + IFNULL((SELECT SUM(o2.quantity) FROM outbounds o2 WHERE o2.asset_id = a.asset_id), 0)
+                           + IFNULL((SELECT SUM(o2.quantity) FROM outbounds o2 WHERE o2.asset_id = a.asset_id AND (o2.origin_location_id IS NULL OR o2.location_id IS NULL)), 0)
                            + IFNULL((SELECT SUM(l2.quantity) FROM loans l2 WHERE l2.asset_id = a.asset_id AND l2.status = 'Dipinjam'), 0)
                            - IFNULL((SELECT SUM(i2.quantity) FROM inbounds i2 WHERE i2.asset_id = a.asset_id), 0)
-                           - IFNULL((SELECT SUM(so2.physical_qty - so2.system_qty) FROM stock_opnames so2 WHERE so2.asset_id = a.asset_id), 0)) AS quantity,
+                           - IFNULL((SELECT SUM(so2.physical_qty - so2.system_qty - so2.late_change) FROM stock_opnames so2 WHERE so2.asset_id = a.asset_id), 0)) AS quantity,
                        IFNULL(l.name, '-') AS location, 'Stok Awal / Registrasi' AS purpose
                 FROM assets a
                 LEFT JOIN locations l ON a.location_id = l.location_id
@@ -29,26 +30,28 @@ async function getAssetHistory(req, res) {
                        CONCAT('Penerimaan', IF(s.name IS NULL, '', CONCAT(' dari ', s.name)), IF(i.doc_number IS NULL, '', CONCAT(' - Dok: ', i.doc_number))) AS purpose
                 FROM inbounds i
                 JOIN assets a ON i.asset_id = a.asset_id
-                LEFT JOIN locations l ON a.location_id = l.location_id
+                LEFT JOIN locations l ON l.location_id = IFNULL(i.location_id, a.location_id)
                 LEFT JOIN suppliers s ON i.supplier_id = s.supplier_id
 
                 UNION ALL
 
                 SELECT DATE(so.created_at) AS trans_date, a.barcode_code, a.name AS asset_name,
-                       'Stock Opname' AS trans_type, so.physical_qty - so.system_qty AS quantity, IFNULL(l.name, '-') AS location,
-                       CONCAT('Stok sistem ', so.system_qty, ', fisik ', so.physical_qty, IF(so.notes IS NULL, '', CONCAT(' - ', so.notes))) AS purpose
+                       'Stock Opname' AS trans_type, so.physical_qty - so.system_qty - so.late_change AS quantity, IFNULL(l.name, '-') AS location,
+                       CONCAT('Stok sistem ', so.system_qty, ', fisik ', so.physical_qty, IF(so.late_change = 0, '', CONCAT(' (transaksi menyusul ', IF(so.late_change > 0, '+', ''), so.late_change, ')')), IF(so.notes IS NULL, '', CONCAT(' - ', so.notes))) AS purpose
                 FROM stock_opnames so
                 JOIN assets a ON so.asset_id = a.asset_id
-                LEFT JOIN locations l ON a.location_id = l.location_id
+                LEFT JOIN locations l ON l.location_id = IFNULL(so.location_id, a.location_id)
 
                 UNION ALL
 
                 SELECT o.outbound_date AS trans_date, a.barcode_code, a.name AS asset_name,
-                       'Barang Keluar' AS trans_type, o.quantity, IFNULL(l.name, '-') AS location,
+                       IF(o.origin_location_id IS NOT NULL AND o.location_id IS NOT NULL, 'Pindah Gudang', 'Barang Keluar') AS trans_type, o.quantity,
+                       IFNULL(CONCAT_WS(' ke ', ol.name, l.name), '-') AS location,
                        CONCAT_WS(' - ', CONCAT('Pelanggan: ', o.customer_name), CONCAT('Tujuan: ', o.destination), CONCAT('SJ: ', o.delivery_number), NULLIF(o.purpose, '')) AS purpose
                 FROM outbounds o
                 JOIN assets a ON o.asset_id = a.asset_id
                 LEFT JOIN locations l ON o.location_id = l.location_id
+                LEFT JOIN locations ol ON o.origin_location_id = ol.location_id
 
                 UNION ALL
 
@@ -172,7 +175,7 @@ async function exportExcel(req, res) {
                 { header: 'Stok', key: 'qty', width: 10 },
                 { header: 'Satuan', key: 'unit', width: 10 },
                 { header: 'Status', key: 'status', width: 14 },
-                { header: 'Lokasi', key: 'location', width: 22 }
+                { header: 'Lokasi', key: 'location', width: 40 }
             ];
 
             if (isDbConnected()) {
@@ -185,7 +188,7 @@ async function exportExcel(req, res) {
                     WHERE a.is_deleted = 0 
                     ORDER BY a.name ASC
                 `);
-                rows.forEach((r, idx) => {
+                (await withStocks(pool, rows)).forEach((r, idx) => {
                     sheet.addRow({
                         no: idx + 1,
                         barcode: r.barcode_code,
@@ -194,7 +197,7 @@ async function exportExcel(req, res) {
                         qty: r.quantity,
                         unit: r.unit,
                         status: r.status,
-                        location: r.location_name || '-'
+                        location: stockText(r)
                     });
                 });
             }

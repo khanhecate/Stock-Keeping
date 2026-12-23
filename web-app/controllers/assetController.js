@@ -1,5 +1,8 @@
 const { getPool, isDbConnected } = require('../config/database');
 const { parseCount, syncStatus, LOANABLE_STATUSES } = require('../utils/rules');
+const { InputError } = require('../utils/items');
+const { lockStock, withStocks } = require('../utils/stock');
+const { _mockLocations } = require('./locationController');
 
 // Mock data store for offline preview
 let mockAssets = [
@@ -123,14 +126,14 @@ async function getAllAssets(req, res) {
             `;
             const q = `%${search}%`;
             const [rows] = await pool.query(sql, [q, q, q]);
-            return res.json({ success: true, data: rows });
+            return res.json({ success: true, data: await withStocks(pool, rows) });
         } else {
             const q = search.toLowerCase();
             const filtered = mockAssets.filter(a =>
                 a.is_deleted === 0 &&
                 (a.name.toLowerCase().includes(q) || (a.barcode_code && a.barcode_code.toLowerCase().includes(q)))
             );
-            return res.json({ success: true, data: filtered });
+            return res.json({ success: true, data: await withStocks(null, filtered, _mockLocations) });
         }
     } catch (err) {
         console.error('getAllAssets error:', err);
@@ -181,23 +184,25 @@ async function createAsset(req, res) {
         unit = unit || 'pcs';
 
         if (isDbConnected()) {
-            const pool = getPool();
-            const sql = `
-                INSERT INTO assets (barcode_code, name, category_id, supplier_id, location_id, specification, status, quantity, unit, created_at, is_deleted)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), 0)
-            `;
-            const [result] = await pool.query(sql, [
-                barcode_code,
-                name,
-                category_id,
-                supplier_id || null,
-                location_id || null,
-                specification || '',
-                status,
-                quantity,
-                unit
-            ]);
-            return res.json({ success: true, message: 'Aset berhasil ditambahkan!', id: result.insertId });
+            const conn = await getPool().getConnection();
+            try {
+                await conn.beginTransaction();
+                const [[place]] = await conn.query(
+                    'SELECT location_id FROM locations WHERE is_deleted = 0 AND (location_id = ? OR (? IS NULL AND is_office = 1)) LIMIT 1', [location_id || null, location_id || null]);
+                if (!place) throw new InputError('Lokasi tidak ditemukan!');
+                const [result] = await conn.query(
+                    `INSERT INTO assets (barcode_code, name, category_id, supplier_id, location_id, specification, status, quantity, unit, created_at, is_deleted)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), 0)`,
+                    [barcode_code, name, category_id, supplier_id || null, place.location_id, specification || '', status, quantity, unit]);
+                await conn.query('INSERT INTO asset_stocks (asset_id, location_id, quantity) VALUES (?, ?, ?)', [result.insertId, place.location_id, quantity]);
+                await conn.commit();
+                return res.json({ success: true, message: 'Aset berhasil ditambahkan!', id: result.insertId });
+            } catch (txErr) {
+                await conn.rollback();
+                throw txErr;
+            } finally {
+                conn.release();
+            }
         } else {
             const newAsset = {
                 asset_id: Date.now(),
@@ -218,6 +223,8 @@ async function createAsset(req, res) {
             return res.json({ success: true, message: 'Aset berhasil ditambahkan (Demo)', id: newAsset.asset_id });
         }
     } catch (err) {
+        if (err instanceof InputError) return res.status(400).json({ success: false, message: err.message });
+        if (err.code === 'ER_DUP_ENTRY') return res.status(400).json({ success: false, message: `Barcode ${barcode_code} sudah dipakai barang lain!` });
         console.error('createAsset error:', err);
         return res.status(500).json({ success: false, message: 'Gagal menambahkan aset: ' + err.message });
     }
@@ -226,34 +233,35 @@ async function createAsset(req, res) {
 async function updateAsset(req, res) {
     const { id } = req.params;
     const { name, category_id, supplier_id, location_id, specification, status, quantity, unit } = req.body;
+    const locationId = location_id || null;
 
     if (!name || !category_id) {
         return res.status(400).json({ success: false, message: 'Nama dan kategori wajib diisi!' });
     }
-    const qty = parseCount(quantity, 0);
-    if (qty === null) {
-        return res.status(400).json({ success: false, message: 'Jumlah stok harus bilangan bulat minimal 0!' });
-    }
 
     try {
         if (isDbConnected()) {
-            const pool = getPool();
-            const sql = `
-                UPDATE assets 
-                SET name = ?, category_id = ?, supplier_id = ?, location_id = ?, specification = ?, status = ?, quantity = ?, unit = ?
-                WHERE asset_id = ?
-            `;
-            await pool.query(sql, [
-                name,
-                category_id,
-                supplier_id || null,
-                location_id || null,
-                specification || '',
-                syncStatus(status, qty),
-                qty,
-                unit || 'pcs',
-                id
-            ]);
+            const conn = await getPool().getConnection();
+            try {
+                await conn.beginTransaction();
+                const stock = await lockStock(conn, [Number(id)]);
+                const asset = stock.assets.get(Number(id));
+                if (!asset) throw new InputError('Barang tidak ditemukan!');
+                // Stok tersebar di beberapa lokasi, jadi totalnya tidak bisa diganti langsung
+                if (quantity !== undefined && parseCount(quantity, 0) !== asset.quantity) {
+                    throw new InputError('Jumlah stok tidak bisa diubah dari Data Barang. Pakai Barang Masuk atau Stock Opname.');
+                }
+                if (locationId && !stock.locations.has(Number(locationId))) throw new InputError('Lokasi tidak ditemukan!');
+                await conn.query(
+                    `UPDATE assets SET name = ?, category_id = ?, supplier_id = ?, location_id = ?, specification = ?, status = ?, unit = ? WHERE asset_id = ?`,
+                    [name, category_id, supplier_id || null, location_id === undefined ? asset.location_id : locationId, specification || '', syncStatus(status, asset.quantity), unit || 'pcs', id]);
+                await conn.commit();
+            } catch (txErr) {
+                await conn.rollback();
+                throw txErr;
+            } finally {
+                conn.release();
+            }
             return res.json({ success: true, message: 'Data aset berhasil diperbarui!' });
         } else {
             const item = mockAssets.find(a => a.asset_id == id);
@@ -263,13 +271,13 @@ async function updateAsset(req, res) {
                 item.supplier_id = supplier_id ? parseInt(supplier_id, 10) : null;
                 item.location_id = location_id ? parseInt(location_id, 10) : null;
                 item.specification = specification || '';
-                item.status = syncStatus(status, qty);
-                item.quantity = qty;
+                item.status = syncStatus(status, item.quantity);
                 item.unit = unit || 'pcs';
             }
             return res.json({ success: true, message: 'Data aset berhasil diperbarui (Demo)!' });
         }
     } catch (err) {
+        if (err instanceof InputError) return res.status(400).json({ success: false, message: err.message });
         return res.status(500).json({ success: false, message: 'Gagal memperbarui aset: ' + err.message });
     }
 }

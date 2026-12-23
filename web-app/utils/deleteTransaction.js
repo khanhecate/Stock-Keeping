@@ -1,30 +1,43 @@
 // Hapus satu transaksi barang masuk/keluar (semua barang di dalamnya) dan kembalikan stoknya.
 const { getPool, isDbConnected } = require('../config/database');
-const { syncStatus } = require('./rules');
 const { InputError } = require('./items');
+const { addLateChange } = require('./opname');
+const { lockStock, mockStock } = require('./stock');
 
 /**
- * Stok baru tiap barang setelah transaksi dibatalkan. sign: -1 untuk barang masuk, +1 untuk barang keluar.
- * Barang yang sudah di-opname setelah transaksi dilewati: stoknya sudah mengikuti hitungan fisik.
+ * Batalkan pengaruh tiap baris pada stok di lokasinya. sign: -1 untuk barang masuk, +1 untuk barang keluar.
+ * Lokasi yang sudah di-opname setelah transaksi dilewati: stoknya sudah mengikuti hitungan fisik.
+ * Mengembalikan bagian yang dilewati.
  */
-function planStock(rows, assets, sign, countedLater) {
-    const plan = rows.map(r => {
-        const asset = assets.get(r.asset_id);
-        if (countedLater(r)) return { asset, skipped: true };
-        return { asset, total: asset.quantity + sign * r.quantity, quantity: r.quantity };
-    });
-    const short = plan.filter(p => !p.skipped && p.total < 0);
+function reverseStock(rows, stock, sign, countedLater) {
+    const skipped = [];
+    const reduced = new Map();
+    for (const r of rows) {
+        const transfer = sign > 0 && r.origin_location_id && r.location_id;
+        // Catatan lama tidak menyimpan lokasi: pakai lokasi utama barang. Kiriman lama ke gudang sendiri dulu mengurangi total, jadi totalnya dikembalikan.
+        const own = (sign > 0 ? r.origin_location_id : r.location_id) || stock.home(r.asset_id);
+        const legs = [[sign > 0 ? stock.active(own) : own, sign * r.quantity], ...(transfer ? [[r.location_id, -r.quantity]] : [])];
+        for (const [locationId, change] of legs) {
+            if (countedLater(r, locationId)) {
+                skipped.push({ row: r, locationId, change });
+                continue;
+            }
+            stock.add(r.asset_id, locationId, change);
+            if (change < 0) reduced.set(`${r.asset_id}|${locationId}`, { assetId: r.asset_id, locationId, quantity: (reduced.get(`${r.asset_id}|${locationId}`)?.quantity || 0) - change });
+        }
+    }
+    const short = [...reduced.values()].filter(x => stock.at(x.assetId, x.locationId) < 0);
     if (short.length) {
-        const list = short.map(p => `${p.asset.name} masuk ${p.quantity}, tersisa ${p.asset.quantity}`).join('; ');
+        const list = short.map(x => `${stock.assets.get(x.assetId).name} masuk ${x.quantity} ke ${stock.name(x.locationId)}, tersisa ${stock.at(x.assetId, x.locationId) + x.quantity}`).join('; ');
         throw new InputError(`Tidak bisa dihapus karena barangnya sudah terpakai: ${list}.`);
     }
-    return plan;
+    return skipped;
 }
 
-function resultMessage(label, plan) {
-    const skipped = plan.filter(p => p.skipped).map(p => p.asset.name);
+function resultMessage(label, stock, skipped) {
+    const names = [...new Set(skipped.map(x => stock.assets.get(x.row.asset_id).name))];
     return `${label} berhasil dihapus dan stok disesuaikan.` +
-        (skipped.length ? ` Stok ${skipped.join(', ')} tidak diubah karena sudah di-opname setelahnya.` : '');
+        (names.length ? ` Stok ${names.join(', ')} tidak diubah karena sudah di-opname setelahnya.` : '');
 }
 
 /**
@@ -39,26 +52,18 @@ async function deleteFromDb({ table, idCol, id, sign, label, group }) {
         const [[main]] = await conn.query(`SELECT * FROM ${table} WHERE ${idCol} = ? FOR UPDATE`, [id]);
         if (!main) throw new InputError('Transaksi tidak ditemukan atau sudah dihapus!');
         const [where, params] = group(main);
-        const [rows] = await conn.query(
-            `SELECT *, EXISTS(SELECT 1 FROM stock_opnames s WHERE s.asset_id = ${table}.asset_id AND s.created_at > ${table}.created_at) AS counted
-             FROM ${table} WHERE ${where} ORDER BY ${idCol} FOR UPDATE`, params);
+        const [rows] = await conn.query(`SELECT * FROM ${table} WHERE ${where} ORDER BY ${idCol} FOR UPDATE`, params);
 
-        const ids = [...new Set(rows.map(r => r.asset_id))].sort((a, b) => a - b);
-        const [assets] = await conn.query('SELECT asset_id, name, quantity, status FROM assets WHERE asset_id IN (?) ORDER BY asset_id FOR UPDATE', [ids]);
-        // Catatan lama bisa memuat barang yang sama lebih dari sekali: jumlahkan dulu
-        const merged = new Map();
-        rows.forEach(r => {
-            const key = `${r.asset_id}|${r.counted}`;
-            if (merged.has(key)) merged.get(key).quantity += r.quantity;
-            else merged.set(key, { ...r });
-        });
-        const plan = planStock([...merged.values()], new Map(assets.map(a => [a.asset_id, a])), sign, r => r.counted === 1);
-        for (const p of plan.filter(x => !x.skipped)) {
-            await conn.query('UPDATE assets SET quantity = ?, status = ? WHERE asset_id = ?', [p.total, syncStatus(p.asset.status, p.total), p.asset.asset_id]);
-        }
+        const ids = rows.map(r => r.asset_id);
+        const stock = await lockStock(conn, ids, { withDeleted: true });
+        const [opnames] = await conn.query('SELECT asset_id, location_id, created_at FROM stock_opnames WHERE asset_id IN (?) LOCK IN SHARE MODE', [ids]);
+        const skipped = reverseStock(rows, stock, sign, (r, locationId) => opnames.some(o =>
+            o.asset_id === r.asset_id && (o.location_id === null || o.location_id === locationId) && o.created_at > r.created_at));
+        await stock.save(conn);
+        for (const x of skipped) await addLateChange(conn, x.row.asset_id, x.locationId, x.row.created_at, x.change);
         await conn.query(`DELETE FROM ${table} WHERE ${idCol} IN (?)`, [rows.map(r => r[idCol])]);
         await conn.commit();
-        return resultMessage(label, plan);
+        return resultMessage(label, stock, skipped);
     } catch (err) {
         await conn.rollback();
         throw err;
@@ -67,19 +72,16 @@ async function deleteFromDb({ table, idCol, id, sign, label, group }) {
     }
 }
 
-function deleteFromMock({ mockRows, mockAssets, idCol, id, sign, label }) {
+async function deleteFromMock({ mockRows, mockAssets, mockLocations, idCol, id, sign, label }) {
     const main = mockRows.find(r => r[idCol] === id);
     if (!main) throw new InputError('Transaksi tidak ditemukan atau sudah dihapus!');
     const rows = mockRows.filter(r => r === main || (main.batch_id && r.batch_id === main.batch_id));
+    const stock = mockStock(mockAssets, mockLocations);
     // Data contoh bisa merujuk barang yang tidak ada; baris itu cukup dihapus
-    const assets = new Map(mockAssets.map(a => [a.asset_id, a]));
-    const plan = planStock(rows.filter(r => assets.has(r.asset_id)), assets, sign, () => false);
-    plan.forEach(p => {
-        p.asset.quantity = p.total;
-        p.asset.status = syncStatus(p.asset.status, p.total);
-    });
+    reverseStock(rows.filter(r => stock.assets.has(r.asset_id)), stock, sign, () => false);
+    await stock.save(null);
     rows.forEach(r => mockRows.splice(mockRows.indexOf(r), 1));
-    return resultMessage(label, plan);
+    return resultMessage(label, stock, []);
 }
 
 /** Buat handler DELETE untuk satu jenis transaksi. */
@@ -88,7 +90,7 @@ function deleteHandler(options) {
         try {
             const id = Number(req.params.id);
             if (!Number.isSafeInteger(id) || id < 1) throw new InputError('Transaksi tidak ditemukan atau sudah dihapus!');
-            const message = isDbConnected() ? await deleteFromDb({ ...options, id }) : deleteFromMock({ ...options, id });
+            const message = isDbConnected() ? await deleteFromDb({ ...options, id }) : await deleteFromMock({ ...options, id });
             console.log(`[Hapus] ${options.label} #${id} oleh ${req.user.username}`);
             return res.json({ success: true, message });
         } catch (err) {

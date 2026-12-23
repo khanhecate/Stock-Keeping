@@ -4,32 +4,31 @@
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 
-<VBox prefHeight="700.0" prefWidth="1000.0" spacing="20.0" style="-fx-background-color: #ecf0f1;" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.inventory.controller.ListUserController">
+<VBox spacing="20.0" styleClass="page" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.inventory.controller.ListUserController">
     <padding><Insets bottom="20.0" left="20.0" right="20.0" top="20.0" /></padding>
 
-    <Label style="-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #2c3e50;" text="Daftar Pengguna" />
 
-    <VBox VBox.vgrow="ALWAYS" spacing="12.0" style="-fx-background-color: white; -fx-padding: 20; -fx-border-color: #e0e0e0; -fx-border-radius: 5; -fx-background-radius: 5;">
+    <VBox VBox.vgrow="ALWAYS" spacing="12.0" styleClass="card">
         <HBox alignment="CENTER_LEFT" spacing="10.0">
-            <TextField fx:id="txtSearch" prefHeight="32.0" prefWidth="320.0" promptText="Cari username, nama, divisi..." style="-fx-background-radius: 15;" />
+            <TextField fx:id="txtSearch" prefHeight="32.0" prefWidth="320.0" promptText="Cari username, nama, divisi..." />
             <Region HBox.hgrow="ALWAYS" />
-            <Button fx:id="btnEdit" disable="true" onAction="#handleEdit" prefHeight="32.0" style="-fx-background-color: #5d87ff; -fx-text-fill: white; -fx-cursor: hand;" text="Edit User" graphicTextGap="8.0">
+            <Button fx:id="btnEdit" disable="true" onAction="#handleEdit" prefHeight="32.0" styleClass="btn-primary" text="Edit User" graphicTextGap="8.0">
                 <graphic><IconView name="pencil" size="16" color="#ffffff" /></graphic>
             </Button>
-            <Button fx:id="btnToggle" disable="true" onAction="#handleToggleActive" prefHeight="32.0" style="-fx-background-color: #e74c3c; -fx-text-fill: white; -fx-cursor: hand;" text="Nonaktifkan" graphicTextGap="8.0">
-                <graphic><IconView name="trash-2" size="16" color="#ffffff" /></graphic>
+            <Button fx:id="btnToggle" disable="true" onAction="#handleToggleActive" prefHeight="32.0" styleClass="btn-danger" text="Nonaktifkan" graphicTextGap="8.0">
+                <graphic><IconView name="trash-2" size="16" color="#b91c1c" /></graphic>
             </Button>
         </HBox>
 
         <TableView fx:id="tableUser" VBox.vgrow="ALWAYS">
             <columns>
                 <TableColumn fx:id="colUsername" prefWidth="140.0" text="Username" />
-                <TableColumn fx:id="colName" prefWidth="240.0" text="Nama Lengkap" />
+                <TableColumn fx:id="colName" prefWidth="200.0" text="Nama Lengkap" />
                 <TableColumn fx:id="colDivisi" prefWidth="260.0" text="Divisi (Level)" />
                 <TableColumn fx:id="colStatus" prefWidth="90.0" text="Status" />
-                <TableColumn fx:id="colCreated" prefWidth="150.0" text="Dibuat" />
+                <TableColumn fx:id="colCreated" minWidth="150.0" prefWidth="155.0" text="Dibuat" />
             </columns>
         </TableView>
-        <Label style="-fx-font-size: 12px; -fx-text-fill: #7f8c8d;" text="Pilih baris untuk mengubah data atau menonaktifkan pengguna. Pengguna dinonaktifkan, bukan dihapus." />
+        <Label styleClass="field-hint" text="Pilih baris untuk mengubah data atau menonaktifkan pengguna. Pengguna dinonaktifkan, bukan dihapus." />
     </VBox>
 </VBox>

@@ -1,11 +1,19 @@
 package com.inventory.controller;
 
-import com.inventory.dao.AssetDAO;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.inventory.api.ApiClient;
 import com.inventory.model.Asset;
+import com.inventory.util.Stock;
+import com.inventory.util.Ui;
+import com.inventory.view.Banner;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
-import java.util.Optional;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import javafx.stage.FileChooser;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -20,142 +28,158 @@ public class StockOpnameController {
     @FXML
     private TableView<Asset> tableStock;
     @FXML
-    private TableColumn<Asset, String> colBarcode, colName, colCategory, colStatus, colUnit;
-    @FXML
-    private TableColumn<Asset, Integer> colQtySystem;
+    private TableColumn<Asset, String> colBarcode, colName, colCategory, colQtySystem, colPlaces;
 
     @FXML
-    private Label lblSelectedItem, lblQtySystem;
+    private Label lblSelectedItem, lblQtySystem, lblDifference;
     @FXML
     private TextField txtQtyPhysical;
     @FXML
+    private TextArea txtNotes;
+    @FXML
+    private ComboBox<Choice> cbPlace;
+    @FXML
     private Button btnAdjust;
+    @FXML
+    private Banner banner;
 
-    private AssetDAO assetDao = new AssetDAO();
+    private List<Asset> all = new ArrayList<>();
     private Asset selectedAsset = null;
+    private Integer usualPlace;
 
     @FXML
     public void initialize() {
-        if (tableStock != null) {
-            tableStock.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-        }
+        tableStock.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
 
         colBarcode.setCellValueFactory(new PropertyValueFactory<>("barcodeCode"));
         colName.setCellValueFactory(new PropertyValueFactory<>("name"));
         colCategory.setCellValueFactory(new PropertyValueFactory<>("categoryName"));
-        colStatus.setCellValueFactory(new PropertyValueFactory<>("status"));
-        colQtySystem.setCellValueFactory(new PropertyValueFactory<>("quantity"));
-        colUnit.setCellValueFactory(new PropertyValueFactory<>("unit"));
+        colQtySystem.setCellValueFactory(new PropertyValueFactory<>("stock"));
+        colPlaces.setCellValueFactory(new PropertyValueFactory<>("places"));
+        cbPlace.valueProperty().addListener((obs, old, place) -> showSystem());
 
-        tableStock.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
-            if (newVal != null) {
-                selectedAsset = newVal;
-                String prefix = newVal.getBarcodeCode() != null && !newVal.getBarcodeCode().isEmpty()
-                        ? "[" + newVal.getBarcodeCode() + "] "
-                        : "";
-                lblSelectedItem.setText(prefix + newVal.getName());
-                lblQtySystem.setText(String.valueOf(newVal.getQuantity()) + " "
-                        + (newVal.getUnit() != null ? newVal.getUnit() : ""));
-
-                if ("ASET".equalsIgnoreCase(newVal.getCategoryType())) {
-                    txtQtyPhysical.setDisable(true);
-                    txtQtyPhysical.setText("1");
-                    txtQtyPhysical.setPromptText("ASET selalu 1");
-                    btnAdjust.setDisable(true);
-                } else {
-                    txtQtyPhysical.setDisable(false);
-                    txtQtyPhysical.clear();
-                    txtQtyPhysical.setPromptText("Masukkan jumlah fisik");
-                    btnAdjust.setDisable(false);
-                }
-            } else {
-                clearSelection();
-            }
+        tableStock.getSelectionModel().selectedItemProperty().addListener((obs, old, asset) -> select(asset));
+        txtSearch.textProperty().addListener((obs, old, text) -> applyFilter());
+        txtQtyPhysical.textProperty().addListener((obs, old, text) -> {
+            String digits = text.replaceAll("\\D", "");
+            if (digits.length() > 9) digits = digits.substring(0, 9);
+            if (!digits.equals(text)) txtQtyPhysical.setText(digits);
+            else showDifference();
         });
-
-        if (txtSearch != null) {
-            txtSearch.textProperty().addListener((obs, oldVal, newVal) -> {
-                tableStock.getItems().setAll(assetDao.search(newVal));
-            });
-        }
-
+        select(null);
         loadData();
     }
 
+    /** Stok dibaca dari server Web, sama dengan sumber yang dikoreksi. */
     private void loadData() {
-        tableStock.getItems().setAll(assetDao.getAll());
-        clearSelection();
+        if (all.isEmpty()) tableStock.setPlaceholder(new Label("Memuat stok..."));
+        ApiClient.run(() -> {
+            ApiClient.ping();
+            return List.of(ApiClient.get("/stock-opname").path("data"), ApiClient.get("/locations").path("data"));
+        }, res -> {
+            JsonNode data = res.get(0);
+            usualPlace = Stock.busiest(data, res.get(1));
+            cbPlace.getItems().setAll(Choice.list(res.get(1), "location_id", null));
+            all = new ArrayList<>();
+            for (JsonNode r : data) all.add(Asset.from(r));
+            applyFilter();
+        }, e -> {
+            tableStock.setPlaceholder(new Label("Stok belum bisa dimuat."));
+            banner.error(e.getMessage() + " Stock Opname hanya bisa dipakai saat terhubung.", "Coba Lagi", () -> {
+                banner.hide();
+                loadData();
+            });
+        });
+    }
+
+    private void applyFilter() {
+        String q = txtSearch.getText().trim().toLowerCase();
+        tableStock.getItems().setAll(all.stream()
+                .filter(a -> (a.getName() + " " + a.getBarcodeCode() + " " + a.getCategoryName()).toLowerCase().contains(q))
+                .collect(Collectors.toList()));
+        tableStock.setPlaceholder(new Label(q.isEmpty() ? "Belum ada barang." : "Tidak ada barang yang cocok."));
     }
 
     @FXML
     private void handleRefresh() {
-        if (txtSearch != null)
-            txtSearch.clear();
+        banner.hide();
+        txtSearch.clear();
         loadData();
     }
 
-    private void clearSelection() {
-        selectedAsset = null;
-        lblSelectedItem.setText("Belum ada yang dipilih");
-        lblQtySystem.setText("0");
+    private void select(Asset asset) {
+        selectedAsset = asset;
+        lblSelectedItem.setText(asset == null ? "Pilih barang di tabel" : asset.getName());
+        // Mulai dari tempat stok terbanyak barang ini
+        JsonNode first = asset == null ? null : asset.getSource().path("stocks").path(0).path("location_id");
+        Choice.select(cbPlace, asset == null ? null : first.isNumber() ? (Integer) first.asInt() : usualPlace);
+        cbPlace.setDisable(asset == null);
+        showSystem();
         txtQtyPhysical.clear();
-        txtQtyPhysical.setDisable(true);
-        btnAdjust.setDisable(true);
+        txtNotes.clear();
+        txtQtyPhysical.setDisable(asset == null);
+        txtNotes.setDisable(asset == null);
+        showDifference();
     }
 
+    /** Stok tercatat di lokasi yang dihitung. */
+    private int system() { return Stock.at(selectedAsset.getSource(), cbPlace.getValue().id()); }
+
+    private void showSystem() {
+        boolean ready = selectedAsset != null && cbPlace.getValue() != null;
+        lblQtySystem.setText(ready ? system() + " " + selectedAsset.getUnit() : "-");
+        showDifference();
+    }
+
+    private void showDifference() {
+        boolean ready = selectedAsset != null && cbPlace.getValue() != null && !txtQtyPhysical.getText().isBlank();
+        btnAdjust.setDisable(!ready);
+        lblDifference.getStyleClass().removeAll("diff-minus", "diff-plus");
+        if (!ready) {
+            lblDifference.setText("-");
+            return;
+        }
+        int diff = Integer.parseInt(txtQtyPhysical.getText()) - system();
+        lblDifference.setText(diff == 0 ? "Cocok" : (diff > 0 ? "+" : "") + diff + " " + selectedAsset.getUnit());
+        if (diff != 0) lblDifference.getStyleClass().add(diff < 0 ? "diff-minus" : "diff-plus");
+    }
+
+    /** Hitungan yang cocok pun dicatat, supaya ada bukti barangnya sudah diperiksa. */
     @FXML
     private void handleAdjust() {
-        if (selectedAsset == null)
-            return;
+        if (selectedAsset == null || cbPlace.getValue() == null || txtQtyPhysical.getText().isBlank()) return;
+        Asset asset = selectedAsset;
+        Choice place = cbPlace.getValue();
+        int system = system();
+        int physical = Integer.parseInt(txtQtyPhysical.getText());
+        String message = physical == system
+                ? "Jumlah fisik di " + place.name() + " cocok dengan sistem (" + physical + " " + asset.getUnit() + ")."
+                : "Stok di " + place.name() + " berubah dari " + system + " menjadi " + physical + " " + asset.getUnit() + ".";
+        if (!Ui.confirm("Simpan hasil hitung " + asset.getName() + "?", message, "Simpan")) return;
 
-        if ("ASET".equalsIgnoreCase(selectedAsset.getCategoryType())) {
-            Alert alert = new Alert(Alert.AlertType.INFORMATION,
-                    "Data bertipe ASET tidak dapat diubah jumlahnya secara manual melalui Stock Opname.");
-            alert.showAndWait();
-            return;
-        }
-
-        int newQty = 0;
-        try {
-            newQty = Integer.parseInt(txtQtyPhysical.getText());
-            if (newQty < 0)
-                throw new Exception();
-        } catch (Exception e) {
-            Alert alert = new Alert(Alert.AlertType.WARNING, "Qty Fisik harus berupa angka 0 atau lebih besar!");
-            alert.showAndWait();
-            txtQtyPhysical.requestFocus();
-            return;
-        }
-
-        if (newQty == selectedAsset.getQuantity()) {
-            Alert alert = new Alert(Alert.AlertType.INFORMATION,
-                    "Qty Fisik sama dengan Qty Sistem. Tidak ada penyesuaian yang perlu dilakukan.");
-            alert.showAndWait();
-            return;
-        }
-
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, "Anda yakin ingin mengubah stok sistem dari "
-                + selectedAsset.getQuantity() + " menjadi " + newQty + "?", ButtonType.YES, ButtonType.NO);
-        confirm.showAndWait();
-
-        if (confirm.getResult() == ButtonType.YES) {
-            if (assetDao.updateQuantity(selectedAsset.getId(), newQty)) {
-                Alert success = new Alert(Alert.AlertType.INFORMATION, "Penyesuaian stok berhasil disimpan!");
-                success.showAndWait();
-
-                // Jika stok habis, sekalian update status
-                if (newQty == 0) {
-                    assetDao.updateStatus(selectedAsset.getId(), "Habis");
-                } else if (newQty > 0 && "Habis".equalsIgnoreCase(selectedAsset.getStatus())) {
-                    assetDao.updateStatus(selectedAsset.getId(), "Tersedia");
-                }
-
-                loadData();
-            } else {
-                Alert error = new Alert(Alert.AlertType.ERROR, "Gagal menyimpan penyesuaian stok ke database!");
-                error.showAndWait();
-            }
-        }
+        Map<String, Object> body = new HashMap<>();
+        body.put("asset_id", asset.getId());
+        body.put("location_id", place.id());
+        body.put("physical_qty", physical);
+        body.put("notes", txtNotes.getText() == null ? "" : txtNotes.getText().trim());
+        banner.hide();
+        btnAdjust.setDisable(true);
+        tableStock.setDisable(true);
+        ApiClient.run(() -> {
+            ApiClient.ping(); // server tanpa database tidak menyimpan hasil hitung
+            return ApiClient.post("/stock-opname/adjust", body);
+        }, res -> {
+            tableStock.setDisable(false);
+            tableStock.getSelectionModel().clearSelection();
+            select(null);
+            banner.success("Hasil hitung " + asset.getName() + " di " + place.name() + " tersimpan.");
+            loadData();
+        }, e -> {
+            tableStock.setDisable(false);
+            btnAdjust.setDisable(false);
+            // Mengirim ulang jumlah fisik yang sama tidak menggandakan stok
+            banner.error(e.getMessage() + " Isian belum hilang, silakan simpan lagi.");
+        });
     }
 
     @FXML
@@ -208,6 +232,7 @@ public class StockOpnameController {
                 header.createCell(3).setCellValue("Status");
                 header.createCell(4).setCellValue("Qty Sistem");
                 header.createCell(5).setCellValue("Satuan");
+                header.createCell(6).setCellValue("Lokasi");
 
                 int rowIdx = 1;
                 for (Asset o : tableStock.getItems()) {
@@ -218,9 +243,10 @@ public class StockOpnameController {
                     row.createCell(3).setCellValue(o.getStatus());
                     row.createCell(4).setCellValue(o.getQuantity());
                     row.createCell(5).setCellValue(o.getUnit());
+                    row.createCell(6).setCellValue(o.getPlaces().replace("\n", ", "));
                 }
 
-                for (int i = 0; i < 6; i++) {
+                for (int i = 0; i < 7; i++) {
                     sheet.autoSizeColumn(i);
                 }
 

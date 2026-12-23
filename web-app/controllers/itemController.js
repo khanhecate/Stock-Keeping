@@ -4,7 +4,9 @@ const { inspectImage } = require('../utils/image');
 const { parseCount, todayWIB } = require('../utils/rules');
 const { encodeCode128, LABEL_SHEET: SHEET } = require('../public/js/barcode');
 const COMPANY = require('../public/js/company');
+const { withStocks } = require('../utils/stock');
 const { _mockAssets } = require('./assetController');
+const { _mockLocations } = require('./locationController');
 
 const demoImages = new Map(); // mode demo tanpa database
 
@@ -30,7 +32,8 @@ async function getByCode(req, res) {
             item = a && { ...a, has_image: demoImages.has(a.asset_id) ? 1 : 0 };
         }
         if (!item) return res.status(404).json({ success: false, message: 'Barang tidak ditemukan!' });
-        return res.json({ success: true, data: item });
+        const [data] = await withStocks(isDbConnected() ? getPool() : null, [item], _mockLocations);
+        return res.json({ success: true, data });
     } catch (err) {
         console.error('Item error:', err);
         return res.status(500).json({ success: false, message: 'Gagal memuat detail barang.' });

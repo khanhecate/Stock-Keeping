@@ -30,13 +30,14 @@ async function findUserForLogin(username) {
     return { row: u, permissions: role ? role.permissions : [] };
 }
 
+// isOfflineMode juga dikirim saat gagal: mode demo hanya mengenal akun contoh, jadi penolakannya bukan tentang akun asli
 async function login(req, res) {
     const { username, password } = req.body || {};
     if (!username || !password) {
         return res.status(400).json({ success: false, message: 'Username dan Password wajib diisi!' });
     }
     if (isLocked(req, username)) {
-        return res.status(429).json({ success: false, message: 'Terlalu banyak percobaan gagal. Coba lagi dalam 10 menit.' });
+        return res.status(429).json({ success: false, isOfflineMode: !isDbConnected(), message: 'Terlalu banyak percobaan gagal. Coba lagi dalam 10 menit.' });
     }
 
     try {
@@ -45,7 +46,7 @@ async function login(req, res) {
 
         if (!check.ok) {
             recordFailure(req, username);
-            return res.status(401).json({ success: false, message: 'Username atau Password salah!' });
+            return res.status(401).json({ success: false, isOfflineMode: !isDbConnected(), message: 'Username atau Password salah!' });
         }
         clearFailures(req, username);
 

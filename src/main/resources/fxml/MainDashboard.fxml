@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <?import com.inventory.util.IconView?>
+<?import com.inventory.view.LogoTile?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 <?import javafx.geometry.Insets?>
@@ -9,12 +10,15 @@
 <BorderPane prefHeight="700.0" prefWidth="1100.0" stylesheets="@../styles/Styles.css" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.inventory.controller.MainDashboardController">
     
     <left>
-        <VBox fx:id="sidebar" prefWidth="250.0" style="-fx-background-color: #1e1b18;">
+        <VBox fx:id="sidebar" styleClass="sidebar" prefWidth="250.0" style="-fx-background-color: #1e1b18;">
             <ScrollPane fitToWidth="true" style="-fx-background-color: transparent; -fx-background: #1e1b18;" hbarPolicy="NEVER" VBox.vgrow="ALWAYS">
                 <VBox>
-                    <HBox fx:id="brandArea" alignment="CENTER" prefHeight="60.0" spacing="8.0" style="-fx-background-color: #f1c40f;">
-                        <IconView name="package" size="22" color="#2c3e50" />
-                        <Label fx:id="brandText" style="-fx-text-fill: #2c3e50; -fx-font-size: 18px; -fx-font-weight: bold;" text="STOCKKEEPING" />
+                    <HBox fx:id="brandArea" alignment="CENTER_LEFT" prefHeight="60.0" spacing="10.0" style="-fx-background-color: #f1c40f; -fx-padding: 0 12 0 12;">
+                        <LogoTile size="40.0" />
+                        <VBox fx:id="brandText" alignment="CENTER_LEFT" HBox.hgrow="ALWAYS">
+                            <Label fx:id="lblAppName" style="-fx-text-fill: #1e1b18; -fx-font-size: 16px; -fx-font-weight: bold;" />
+                            <Label fx:id="lblBrand" style="-fx-text-fill: #3f3a1c; -fx-font-size: 12px;" />
+                        </VBox>
                     </HBox>
                     
                     <VBox fx:id="menuContainer" spacing="5.0" style="-fx-padding: 15 0 0 0;">
@@ -32,7 +36,7 @@
                         <Button fx:id="btnInbound" maxWidth="Infinity" onAction="#showInbound" styleClass="sidebar-btn" text="Barang Masuk">
                             <graphic><IconView name="package-plus" color="#a9a9a9" /></graphic>
                         </Button>
-                        <Button fx:id="btnLoan" maxWidth="Infinity" onAction="#showLoan" styleClass="sidebar-btn" text="Barang Keluar">
+                        <Button fx:id="btnOutbound" maxWidth="Infinity" onAction="#showOutbound" styleClass="sidebar-btn" text="Barang Keluar">
                             <graphic><IconView name="package-minus" color="#a9a9a9" /></graphic>
                         </Button>
                         <Button fx:id="btnReportAsset" maxWidth="Infinity" onAction="#showReportAsset" styleClass="sidebar-btn" text="Laporan Barang">
@@ -42,46 +46,11 @@
                             <graphic><IconView name="clipboard-list" color="#a9a9a9" /></graphic>
                         </Button>
                         
+                        <Button fx:id="btnQueue" maxWidth="Infinity" onAction="#showQueue" styleClass="sidebar-btn" text="Belum Terkirim">
+                            <graphic><IconView name="server-off" color="#a9a9a9" /></graphic>
+                        </Button>
+
                         <Separator fx:id="sep1" style="-fx-padding: 10 20;" />
-                        
-                        <!-- PEMINJAMAN DROPDOWN -->
-                        <Button fx:id="btnPeminjamanManage" maxWidth="Infinity" onAction="#togglePeminjamanMenu" styleClass="sidebar-btn" text="Peminjaman ▼">
-                            <graphic><IconView name="arrow-left-right" color="#a9a9a9" /></graphic>
-                        </Button>
-                        <VBox fx:id="peminjamanSubMenu" managed="false" visible="false" style="-fx-background-color: #110f0d; -fx-padding: 0 0 0 15;">
-                            <Button fx:id="btnReqBarang" maxWidth="Infinity" onAction="#showReqBarang" styleClass="sidebar-btn" text="Request Barang">
-                                <graphic><IconView name="file-pen-line" color="#a9a9a9" /></graphic>
-                            </Button>
-                            <Button fx:id="btnListPeminjaman" maxWidth="Infinity" onAction="#showListPeminjaman" styleClass="sidebar-btn" text="List Peminjaman">
-                                <graphic><IconView name="list" color="#a9a9a9" /></graphic>
-                            </Button>
-                            <Button fx:id="btnReportLoan" maxWidth="Infinity" onAction="#showReportLoan" styleClass="sidebar-btn" text="Laporan Peminjaman">
-                                <graphic><IconView name="chart-column" color="#a9a9a9" /></graphic>
-                            </Button>
-                        </VBox>
-                        
-                        <Separator fx:id="sep2" style="-fx-padding: 10 20;" />
-
-                        <!-- RUANGAN MEETING DROPDOWN -->
-                        <Button fx:id="btnMeetingManage" maxWidth="Infinity" onAction="#toggleMeetingMenu" styleClass="sidebar-btn" text="Ruangan Meeting ▼">
-                            <graphic><IconView name="building-2" color="#a9a9a9" /></graphic>
-                        </Button>
-                        <VBox fx:id="meetingSubMenu" managed="false" visible="false" style="-fx-background-color: #110f0d; -fx-padding: 0 0 0 15;">
-                            <Button fx:id="btnMasterRoom" maxWidth="Infinity" onAction="#showMasterRoom" styleClass="sidebar-btn" text="Data Ruangan">
-                                <graphic><IconView name="building-2" color="#a9a9a9" /></graphic>
-                            </Button>
-                            <Button fx:id="btnRequestRoom" maxWidth="Infinity" onAction="#showRequestRoom" styleClass="sidebar-btn" text="Request Ruangan">
-                                <graphic><IconView name="file-pen-line" color="#a9a9a9" /></graphic>
-                            </Button>
-                            <Button fx:id="btnListRoomBooking" maxWidth="Infinity" onAction="#showListRoomBooking" styleClass="sidebar-btn" text="List Peminjaman">
-                                <graphic><IconView name="list" color="#a9a9a9" /></graphic>
-                            </Button>
-                            <Button fx:id="btnReportRoomBooking" maxWidth="Infinity" onAction="#showReportRoomBooking" styleClass="sidebar-btn" text="Laporan Peminjaman">
-                                <graphic><IconView name="chart-column" color="#a9a9a9" /></graphic>
-                            </Button>
-                        </VBox>
-
-                        <Separator fx:id="sep3" style="-fx-padding: 10 20;" />
                         
                         <!-- MASTER -->
                         <Label fx:id="lblMaster" style="-fx-text-fill: #e67e22; -fx-font-size: 11px; -fx-font-weight: bold; -fx-padding: 0 0 5 20;" text="MASTER" />
@@ -112,6 +81,10 @@
                             <graphic><IconView name="key-round" color="#a9a9a9" /></graphic>
                         </Button>
                         
+                        <Button fx:id="btnAppSettings" maxWidth="Infinity" onAction="#showAppSettings" styleClass="sidebar-btn" text="Pengaturan Aplikasi">
+                            <graphic><IconView name="settings" color="#a9a9a9" /></graphic>
+                        </Button>
+
                         <Separator fx:id="sep4" style="-fx-padding: 10 20;" />
                         
                         <Button fx:id="btnLogout" maxWidth="Infinity" mnemonicParsing="false" onAction="#handleLogout" prefHeight="45.0" style="-fx-background-color: transparent; -fx-text-fill: #ef4444; -fx-alignment: BASELINE_LEFT; -fx-cursor: hand; -fx-padding: 0 0 15 20;" text="Logout">
@@ -129,12 +102,14 @@
     <center>
         <BorderPane>
             <top>
-                <HBox alignment="CENTER_LEFT" prefHeight="60.0" style="-fx-background-color: white; -fx-border-color: #e0e0e0; -fx-border-width: 0 0 1 0; -fx-padding: 0 15;">
+                <HBox alignment="CENTER_LEFT" prefHeight="60.0" style="-fx-background-color: white; -fx-border-color: #e0e0e0; -fx-border-width: 0 0 1 0; -fx-padding: 0 20 0 15;" spacing="16.0">
                     <Button onAction="#toggleSidebar" style="-fx-background-color: transparent; -fx-cursor: hand;" accessibleText="Buka atau tutup menu">
                         <graphic><IconView name="menu" size="22" color="#2c3e50" /></graphic>
                     </Button>
-                    <Label fx:id="lblPageTitle" style="-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #2c3e50; -fx-padding: 0 0 0 15;" text="Dashboard" />
+                    <Label fx:id="lblPageTitle" style="-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #2c3e50;" text="Dashboard" />
                     <Region HBox.hgrow="ALWAYS" />
+                    <Button fx:id="btnPending" onAction="#showQueue" styleClass="pending-chip" visible="false" managed="false" />
+                    <Label fx:id="lblServer" styleClass="server-status" visible="false" managed="false" />
                     <Label fx:id="lblUser" graphicTextGap="8.0" style="-fx-text-fill: #5d6d7e; -fx-font-size: 13px;" text="">
                         <graphic><IconView name="user" size="18" color="#5d6d7e" /></graphic>
                     </Label>
@@ -142,8 +117,8 @@
             </top>
             
             <center>
-                <StackPane fx:id="contentArea" style="-fx-background-color: #f4f6f9; -fx-padding: 20;">
-                    <Label style="-fx-font-size: 24px; -fx-text-fill: #7f8c8d;" text="Selamat Datang di StockKeeping" />
+                <StackPane fx:id="contentArea" styleClass="content-area">
+                    <Label fx:id="lblWelcome" styleClass="welcome" />
                 </StackPane>
             </center>
         </BorderPane>

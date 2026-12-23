@@ -1,5 +1,8 @@
 const { getPool, isDbConnected } = require('../config/database');
-const { parseCount, syncStatus } = require('../utils/rules');
+const { parseCount } = require('../utils/rules');
+const { InputError } = require('../utils/items');
+const { lockStock, mockStock, withStocks, requireLocation } = require('../utils/stock');
+const { _mockLocations } = require('./locationController');
 const { _mockAssets } = require('./assetController');
 
 async function getStockList(req, res) {
@@ -17,12 +20,14 @@ async function getStockList(req, res) {
             `;
             const q = `%${search}%`;
             const [rows] = await pool.query(sql, [q, q]);
-            return res.json({ success: true, data: rows });
+            return res.json({ success: true, data: await withStocks(pool, rows) });
         } else {
             const q = search.toLowerCase();
             const filtered = _mockAssets
                 .filter(a => a.is_deleted === 0 && (a.name.toLowerCase().includes(q) || (a.barcode_code && a.barcode_code.toLowerCase().includes(q))))
                 .map(a => ({
+                    location_id: a.location_id,
+                    stocks: a.stocks,
                     asset_id: a.asset_id,
                     barcode_code: a.barcode_code,
                     name: a.name,
@@ -32,15 +37,25 @@ async function getStockList(req, res) {
                     category_name: a.category_name,
                     category_type: a.category_type
                 }));
-            return res.json({ success: true, data: filtered });
+            return res.json({ success: true, data: await withStocks(null, filtered, _mockLocations) });
         }
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message });
     }
 }
 
+/** Lokasi yang dihitung. Aplikasi versi lama tidak menyebutnya: hanya boleh kalau barangnya memang ada di satu lokasi. */
+function countedPlace(stock, assetId, locationId) {
+    if (locationId) return requireLocation(stock, locationId, 'Lokasi tidak ditemukan!');
+    const filled = [...stock.qty.get(assetId)].filter(([, n]) => n > 0).map(([id]) => id);
+    if (filled.length > 1) throw new InputError('Barang ini ada di beberapa lokasi. Pilih lokasi yang dihitung!');
+    return filled[0] || stock.home(assetId);
+}
+
+/** Setel stok satu barang di satu lokasi sesuai hitungan fisik. */
 async function adjustStock(req, res) {
-    const { asset_id, physical_qty, notes } = req.body;
+    const { physical_qty, notes } = req.body;
+    const asset_id = parseCount(req.body.asset_id, 1);
 
     if (!asset_id || physical_qty === undefined || physical_qty === null) {
         return res.status(400).json({ success: false, message: 'ID Aset dan Jumlah Fisik wajib diisi!' });
@@ -56,24 +71,22 @@ async function adjustStock(req, res) {
             const conn = await getPool().getConnection();
             try {
                 await conn.beginTransaction();
-                const [assets] = await conn.query('SELECT * FROM assets WHERE asset_id = ? AND is_deleted = 0 FOR UPDATE', [asset_id]);
-                if (assets.length === 0) {
+                const stock = await lockStock(conn, [asset_id]);
+                if (!stock.assets.has(asset_id)) {
                     await conn.rollback();
                     return res.status(404).json({ success: false, message: 'Aset tidak ditemukan!' });
                 }
-                const asset = assets[0];
+                const place = countedPlace(stock, asset_id, req.body.location_id);
+                const before = stock.at(asset_id, place);
 
                 await conn.query(
-                    'INSERT INTO stock_opnames (asset_id, system_qty, physical_qty, notes, opname_by) VALUES (?, ?, ?, ?, ?)',
-                    [asset_id, asset.quantity, newQty, notes || null, req.user ? req.user.name : null]);
-                await conn.query('UPDATE assets SET quantity = ?, status = ? WHERE asset_id = ?',
-                    [newQty, syncStatus(asset.status, newQty), asset_id]);
+                    'INSERT INTO stock_opnames (asset_id, location_id, system_qty, physical_qty, notes, opname_by) VALUES (?, ?, ?, ?, ?, ?)',
+                    [asset_id, place, before, newQty, notes || null, req.user ? req.user.name : null]);
+                stock.add(asset_id, place, newQty - before);
+                await stock.save(conn);
 
                 await conn.commit();
-                return res.json({
-                    success: true,
-                    message: `Stok berhasil disesuaikan dari ${asset.quantity} menjadi ${newQty}!`
-                });
+                return res.json({ success: true, message: `Stok di ${stock.name(place)} berhasil disesuaikan dari ${before} menjadi ${newQty}!` });
             } catch (txErr) {
                 await conn.rollback();
                 throw txErr;
@@ -81,18 +94,16 @@ async function adjustStock(req, res) {
                 conn.release();
             }
         } else {
-            const asset = _mockAssets.find(a => a.asset_id == asset_id);
-            if (!asset) return res.status(404).json({ success: false, message: 'Aset tidak ditemukan!' });
-            const oldQty = asset.quantity;
-            asset.quantity = newQty;
-            asset.status = syncStatus(asset.status, newQty);
-
-            return res.json({
-                success: true,
-                message: `Stok berhasil disesuaikan dari ${oldQty} menjadi ${newQty} (Demo)!`
-            });
+            const stock = mockStock(_mockAssets, _mockLocations);
+            if (!stock.assets.has(asset_id)) return res.status(404).json({ success: false, message: 'Aset tidak ditemukan!' });
+            const place = countedPlace(stock, asset_id, req.body.location_id);
+            const before = stock.at(asset_id, place);
+            stock.add(asset_id, place, newQty - before);
+            await stock.save(null);
+            return res.json({ success: true, message: `Stok di ${stock.name(place)} berhasil disesuaikan dari ${before} menjadi ${newQty} (Demo)!` });
         }
     } catch (err) {
+        if (err instanceof InputError) return res.status(400).json({ success: false, message: err.message });
         return res.status(500).json({ success: false, message: 'Gagal melakukan penyesuaian stok: ' + err.message });
     }
 }

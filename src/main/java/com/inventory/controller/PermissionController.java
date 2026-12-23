@@ -46,8 +46,8 @@ public class PermissionController {
 
     private void buildChecklist() {
         PermissionKeys.GROUPS.forEach((group, items) -> {
-            Label title = new Label(group.toUpperCase());
-            title.setStyle("-fx-text-fill: #2563eb; -fx-font-weight: bold; -fx-font-size: 12px; -fx-padding: 8 0 2 0;");
+            Label title = new Label(group);
+            title.setStyle("-fx-text-fill: #0f172a; -fx-font-weight: bold; -fx-font-size: 13px; -fx-padding: 8 0 2 0;");
             boxPermissions.getChildren().add(title);
             for (PermissionKeys.Item item : items) {
                 CheckBox cb = new CheckBox(item.label);
@@ -99,6 +99,11 @@ public class PermissionController {
         List<String> selected = new ArrayList<>();
         checks.forEach((key, cb) -> { if (cb.isSelected()) selected.add(key); });
 
+        // Izin modul yang hanya ada di Web tidak tampil di sini, jadi pertahankan apa adanya
+        if (editing != null) {
+            editing.getPermissions().stream().filter(key -> !checks.containsKey(key)).forEach(selected::add);
+        }
+
         AccessRole role = editing != null ? editing : new AccessRole();
         role.setDivisi(divisi);
         role.setLevel(level);
@@ -142,7 +147,7 @@ public class PermissionController {
 
     private void info(String text, boolean success) {
         lblInfo.setText(text);
-        lblInfo.setStyle("-fx-font-weight: bold; -fx-text-fill: " + (success ? "#27ae60" : "#e74c3c") + ";");
+        lblInfo.setStyle("-fx-font-weight: bold; -fx-text-fill: " + (success ? "#047857" : "#b91c1c") + ";");
         lblInfo.setVisible(true);
         lblInfo.setManaged(true);
     }

@@ -1,6 +1,8 @@
 const { getPool, isDbConnected } = require('../config/database');
-const { todayWIB, isValidDate, parseCount, syncStatus } = require('../utils/rules');
-const { InputError, clean, readItems } = require('../utils/items');
+const { todayWIB, isValidDate, parseCount } = require('../utils/rules');
+const { InputError, BusyError, clean, readItems, savedMessage } = require('../utils/items');
+const { countedAfter, addLateChange } = require('../utils/opname');
+const { lockStock, mockStock } = require('../utils/stock');
 const { deleteHandler } = require('../utils/deleteTransaction');
 const { _mockAssets } = require('./assetController');
 const { _mockLocations } = require('./locationController');
@@ -26,15 +28,16 @@ async function getAll(req, res) {
         if (isDbConnected()) {
             const pool = getPool();
             const sql = `
-                SELECT o.*, a.name AS asset_name, a.barcode_code, a.unit, l.name AS location_name
+                SELECT o.*, a.name AS asset_name, a.barcode_code, a.unit, l.name AS location_name, ol.name AS origin_location_name
                 FROM outbounds o
                 JOIN assets a ON o.asset_id = a.asset_id
                 LEFT JOIN locations l ON o.location_id = l.location_id
-                WHERE a.name LIKE ? OR a.barcode_code LIKE ? OR l.name LIKE ? OR o.customer_name LIKE ? OR o.delivery_number LIKE ? OR o.destination LIKE ?
+                LEFT JOIN locations ol ON o.origin_location_id = ol.location_id
+                WHERE a.name LIKE ? OR a.barcode_code LIKE ? OR l.name LIKE ? OR o.customer_name LIKE ? OR o.delivery_number LIKE ? OR o.destination LIKE ? OR ol.name LIKE ?
                 ORDER BY o.outbound_date DESC, IFNULL(o.batch_id, o.outbound_id) DESC, o.outbound_id ASC
             `;
             const q = `%${search}%`;
-            const [rows] = await pool.query(sql, [q, q, q, q, q, q]);
+            const [rows] = await pool.query(sql, [q, q, q, q, q, q, q]);
             return res.json({ success: true, data: rows });
         } else {
             const q = search.toLowerCase();
@@ -52,130 +55,178 @@ async function getAll(req, res) {
     }
 }
 
-async function findLocation(id, message) {
+async function findLocation(conn, id, message) {
     const locationId = parseCount(id, 1);
     let row;
-    if (locationId !== null && isDbConnected()) {
-        [[row]] = await getPool().query('SELECT location_id, name, address FROM locations WHERE location_id = ? AND is_deleted = 0', [locationId]);
+    if (locationId !== null && conn) {
+        [[row]] = await conn.query('SELECT location_id, name, address, is_office FROM locations WHERE location_id = ? AND is_deleted = 0', [locationId]);
     } else if (locationId !== null) {
         row = _mockLocations.find(l => l.location_id === locationId && l.is_deleted === 0);
     }
     if (!row) throw new InputError(message);
-    return row;
+    // Alamat kantor mengikuti Pengaturan Aplikasi
+    return row.is_office ? { ...row, address: COMPANY.address } : row;
 }
 
 /**
- * Catat satu pengiriman berisi satu atau banyak barang. Semua barang tersimpan atau tidak sama sekali.
- * Alamat asal dan tujuan disalin, supaya surat jalan lama tidak berubah saat alamat lokasi diperbarui.
+ * Periksa isian pengiriman. Alamat asal dan tujuan disalin, supaya surat jalan lama tidak berubah saat alamat lokasi diperbarui.
+ * @param conn  koneksi database, atau null di mode demo
+ * @param today hari saat transaksi dicatat
  */
+async function readShipment(conn, body, today) {
+    const items = readItems(body.items);
+    const date = body.outbound_date;
+    if (!isValidDate(date)) throw new InputError('Tanggal keluar tidak valid!');
+    if (date < today) throw new InputError('Tanggal keluar tidak boleh mundur. Pilih hari ini atau tanggal berikutnya!');
+    const deliveryNumber = clean(body.delivery_number, 100, 'Nomor surat jalan');
+
+    // Dari: kantor, atau salah satu gudang. Kosong = kiriman Desktop lama; stoknya diambil dari lokasi utama tiap barang.
+    let origin = { name: COMPANY.name, address: COMPANY.address };
+    let originId = null;
+    if (body.origin_location_id) {
+        const from = await findLocation(conn, body.origin_location_id, 'Gudang asal tidak ditemukan!');
+        originId = from.location_id;
+        if (!from.is_office) origin = { name: `${COMPANY.name} - ${from.name}`.slice(0, 150), address: from.address || null };
+    }
+
+    // Kepada: pelanggan, atau gudang sendiri
+    let customer = null, locationId = null, locationName = null, destination = clean(body.destination, 255, 'Alamat tujuan');
+    if (body.send_to === 'location') {
+        const to = await findLocation(conn, body.location_id, 'Pilih gudang tujuan!');
+        if (to.location_id === originId) throw new InputError('Gudang asal dan tujuan tidak boleh sama!');
+        locationId = to.location_id;
+        locationName = to.name;
+        destination = destination || to.address || null;
+    } else {
+        customer = clean(body.customer_name, 150, 'Nama pelanggan');
+        if (!customer) throw new InputError('Nama pelanggan wajib diisi!');
+    }
+    return { items, date, deliveryNumber, origin, originId, customer, locationId, locationName, destination };
+}
+
+/** Jalankan fn dengan satu koneksi. Bila ada nomor surat jalan, satu per satu supaya dua simpan bersamaan tidak memakai nomor yang sama. */
+async function withDeliveryLock(deliveryNumber, fn) {
+    const conn = await getPool().getConnection();
+    let locked = false;
+    try {
+        if (String(deliveryNumber || '').trim()) {
+            const [[lock]] = await conn.query("SELECT GET_LOCK('stockkeeping_delivery_number', 5) AS ok");
+            if (lock.ok !== 1) throw new BusyError('Server sedang sibuk, coba simpan lagi!');
+            locked = true;
+        }
+        return await fn(conn);
+    } finally {
+        if (locked) await conn.query("DO RELEASE_LOCK('stockkeeping_delivery_number')").catch(() => conn.destroy());
+        conn.release();
+    }
+}
+
+/**
+ * Simpan satu pengiriman berisi satu atau banyak barang di dalam transaksi milik pemanggil (lewat withDeliveryLock).
+ * @param recordedAt detik UNIX saat dicatat offline; null = dicatat sekarang
+ */
+async function save(conn, body, { recordedAt = null } = {}) {
+    const s = await readShipment(conn, body, todayWIB(recordedAt ? new Date(recordedAt * 1000) : undefined));
+    if (s.deliveryNumber) {
+        const [used] = await conn.query('SELECT 1 FROM outbounds WHERE delivery_number = ? LIMIT 1', [s.deliveryNumber]);
+        if (used.length) throw new InputError(`Nomor surat jalan ${s.deliveryNumber} sudah dipakai!`);
+    }
+    const ids = s.items.map(i => i.assetId);
+    const stock = await lockStock(conn, ids);
+    const counted = await countedAfter(conn, ids, recordedAt);
+    const legs = planLegs(s, stock, counted);
+
+    let batchId = null;
+    const skipped = new Set();
+    for (const { item, from, to } of legs) {
+        const [result] = await conn.query(
+            `INSERT INTO outbounds (batch_id, origin_name, origin_address, origin_location_id, asset_id, location_id, customer_name, destination, delivery_number, quantity, outbound_date, purpose, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, IFNULL(FROM_UNIXTIME(?), CURRENT_TIMESTAMP))`,
+            [batchId, s.origin.name, s.origin.address, from, item.assetId, to, s.customer, s.destination, s.deliveryNumber, item.quantity, s.date, item.note || '', recordedAt]);
+        if (batchId === null) {
+            batchId = result.insertId;
+            await conn.query('UPDATE outbounds SET batch_id = ? WHERE outbound_id = ?', [batchId, batchId]);
+        }
+        // Kirim ke gudang sendiri: stok berpindah, totalnya tetap
+        for (const [locationId, change] of [[from, -item.quantity], ...(to ? [[to, item.quantity]] : [])]) {
+            if (counted(item.assetId, locationId)) {
+                await addLateChange(conn, item.assetId, locationId, recordedAt, change, { unix: true });
+                skipped.add(stock.assets.get(item.assetId).name);
+            } else {
+                stock.add(item.assetId, locationId, change);
+            }
+        }
+    }
+    await stock.save(conn);
+    return { batchId, message: savedMessage('Pengeluaran', s.items.length, [...skipped]) };
+}
+
+/** Catat satu pengiriman. Semua barang tersimpan atau tidak sama sekali. */
 async function create(req, res) {
     const body = req.body || {};
     try {
-        const items = readItems(body.items);
-        const date = body.outbound_date;
-        if (!isValidDate(date)) throw new InputError('Tanggal keluar tidak valid!');
-        if (date < todayWIB()) throw new InputError('Tanggal keluar tidak boleh mundur. Pilih hari ini atau tanggal berikutnya!');
-        const deliveryNumber = clean(body.delivery_number, 100, 'Nomor surat jalan');
-
-        // Dari: kantor pusat, atau salah satu gudang
-        let origin = { name: COMPANY.name, address: COMPANY.address };
-        let originId = null;
-        if (body.origin_location_id) {
-            const from = await findLocation(body.origin_location_id, 'Gudang asal tidak ditemukan!');
-            originId = from.location_id;
-            origin = { name: `${COMPANY.name} - ${from.name}`.slice(0, 150), address: from.address || null };
-        }
-
-        // Kepada: pelanggan, atau gudang sendiri
-        let customer = null, locationId = null, locationName = null, destination = clean(body.destination, 255, 'Alamat tujuan');
-        if (body.send_to === 'location') {
-            const to = await findLocation(body.location_id, 'Pilih gudang tujuan!');
-            if (to.location_id === originId) throw new InputError('Gudang asal dan tujuan tidak boleh sama!');
-            locationId = to.location_id;
-            locationName = to.name;
-            destination = destination || to.address || null;
-        } else {
-            customer = clean(body.customer_name, 150, 'Nama pelanggan');
-            if (!customer) throw new InputError('Nama pelanggan wajib diisi!');
-        }
-
         if (isDbConnected()) {
-            const conn = await getPool().getConnection();
-            try {
-                if (deliveryNumber) {
-                    // Satu per satu, supaya dua simpan bersamaan tidak lolos cek nomor yang sama
-                    const [[lock]] = await conn.query("SELECT GET_LOCK('stockkeeping_delivery_number', 5) AS ok");
-                    if (lock.ok !== 1) throw new InputError('Server sedang sibuk, coba simpan lagi!');
-                }
+            const saved = await withDeliveryLock(body.delivery_number, async conn => {
                 await conn.beginTransaction();
-                if (deliveryNumber) {
-                    const [used] = await conn.query('SELECT 1 FROM outbounds WHERE delivery_number = ? LIMIT 1', [deliveryNumber]);
-                    if (used.length) throw new InputError(`Nomor surat jalan ${deliveryNumber} sudah dipakai!`);
+                try {
+                    const result = await save(conn, body);
+                    await conn.commit();
+                    return result;
+                } catch (txErr) {
+                    await conn.rollback();
+                    throw txErr;
                 }
-                // Kunci dengan urutan tetap supaya dua transaksi tidak saling menunggu
-                const ids = items.map(i => i.assetId).sort((x, y) => x - y);
-                const [assets] = await conn.query('SELECT asset_id, name, unit, quantity, status FROM assets WHERE asset_id IN (?) AND is_deleted = 0 ORDER BY asset_id FOR UPDATE', [ids]);
-                const byId = new Map(assets.map(a => [a.asset_id, a]));
-                checkStock(items, byId);
-
-                let batchId = null;
-                for (const item of items) {
-                    const asset = byId.get(item.assetId);
-                    const [result] = await conn.query(
-                        `INSERT INTO outbounds (batch_id, origin_name, origin_address, asset_id, location_id, customer_name, destination, delivery_number, quantity, outbound_date, purpose)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                        [batchId, origin.name, origin.address, item.assetId, locationId, customer, destination, deliveryNumber, item.quantity, date, item.note || '']);
-                    if (batchId === null) {
-                        batchId = result.insertId;
-                        await conn.query('UPDATE outbounds SET batch_id = ? WHERE outbound_id = ?', [batchId, batchId]);
-                    }
-                    const left = asset.quantity - item.quantity;
-                    await conn.query('UPDATE assets SET quantity = ?, status = ? WHERE asset_id = ?', [left, syncStatus(asset.status, left), item.assetId]);
-                }
-                await conn.commit();
-                return res.json({ success: true, message: `Pengeluaran ${items.length} barang berhasil dicatat!`, id: batchId });
-            } catch (txErr) {
-                await conn.rollback();
-                throw txErr;
-            } finally {
-                if (deliveryNumber) await conn.query("DO RELEASE_LOCK('stockkeeping_delivery_number')").catch(() => conn.destroy());
-                conn.release();
-            }
+            });
+            return res.json({ success: true, message: saved.message, id: saved.batchId });
         }
 
         // Mode demo
-        if (deliveryNumber && mockOutbounds.some(o => (o.delivery_number || '').toLowerCase() === deliveryNumber.toLowerCase())) {
-            throw new InputError(`Nomor surat jalan ${deliveryNumber} sudah dipakai!`);
+        const s = await readShipment(null, body, todayWIB());
+        if (s.deliveryNumber && mockOutbounds.some(o => (o.delivery_number || '').toLowerCase() === s.deliveryNumber.toLowerCase())) {
+            throw new InputError(`Nomor surat jalan ${s.deliveryNumber} sudah dipakai!`);
         }
-        const byId = new Map(_mockAssets.filter(a => a.is_deleted === 0).map(a => [a.asset_id, a]));
-        checkStock(items, byId);
+        const stock = mockStock(_mockAssets, _mockLocations);
+        const legs = planLegs(s, stock);
         const batchId = Date.now();
-        mockOutbounds.unshift(...items.map((item, i) => {
-            const asset = byId.get(item.assetId);
-            asset.quantity -= item.quantity;
-            asset.status = syncStatus(asset.status, asset.quantity);
+        mockOutbounds.unshift(...legs.map(({ item, from, to }, i) => {
+            const asset = stock.assets.get(item.assetId);
+            stock.add(item.assetId, from, -item.quantity);
+            if (to) stock.add(item.assetId, to, item.quantity);
             return {
-                outbound_id: batchId + i, batch_id: batchId, origin_name: origin.name, origin_address: origin.address,
+                outbound_id: batchId + i, batch_id: batchId, origin_name: s.origin.name, origin_address: s.origin.address, origin_location_id: from, origin_location_name: stock.name(from),
                 asset_id: item.assetId, asset_name: asset.name, barcode_code: asset.barcode_code, unit: asset.unit,
-                location_id: locationId, location_name: locationName, customer_name: customer, destination, delivery_number: deliveryNumber,
-                quantity: item.quantity, outbound_date: date, purpose: item.note || ''
+                location_id: s.locationId, location_name: s.locationName, customer_name: s.customer, destination: s.destination, delivery_number: s.deliveryNumber,
+                quantity: item.quantity, outbound_date: s.date, purpose: item.note || ''
             };
         }));
-        return res.json({ success: true, message: `Pengeluaran ${items.length} barang berhasil dicatat (Demo)!`, id: batchId });
+        await stock.save(null);
+        return res.json({ success: true, message: `Pengeluaran ${s.items.length} barang berhasil dicatat (Demo)!`, id: batchId });
     } catch (err) {
         if (err instanceof InputError) return res.status(400).json({ success: false, message: err.message });
+        if (err instanceof BusyError) return res.status(503).json({ success: false, message: err.message });
         console.error('Outbound error:', err);
         return res.status(500).json({ success: false, message: 'Gagal mencatat pengeluaran barang.' });
     }
 }
 
-function checkStock(items, byId) {
-    const problems = items.map(item => {
-        const asset = byId.get(item.assetId);
-        if (!asset) return 'ada barang yang tidak ditemukan';
-        return asset.quantity < item.quantity ? `${asset.name} tersisa ${asset.quantity} ${asset.unit || 'pcs'}` : null;
-    }).filter(Boolean);
+/**
+ * Asal dan tujuan stok tiap barang, sekaligus memeriksa stok di lokasi asalnya.
+ * counted: barang yang sudah di-opname di lokasi asal setelah dicatat; stoknya tidak dikurangi lagi, jadi tidak diperiksa.
+ */
+function planLegs(s, stock, counted = () => false) {
+    const problems = [];
+    const legs = s.items.map(item => {
+        if (!stock.assets.has(item.assetId)) {
+            problems.push('ada barang yang tidak ditemukan');
+            return null;
+        }
+        const from = s.originId ?? stock.home(item.assetId);
+        if (from === s.locationId) throw new InputError(`${stock.assets.get(item.assetId).name} sudah tercatat di ${stock.name(from)}, jadi tidak perlu dipindahkan.`);
+        if (!counted(item.assetId, from) && stock.at(item.assetId, from) < item.quantity) problems.push(stock.describe(item.assetId, from));
+        return { item, from, to: s.locationId };
+    });
     if (problems.length) throw new InputError(`Stok tidak mencukupi: ${problems.join('; ')}.`);
+    return legs;
 }
 
 /** Pelanggan dan alamat yang pernah dipakai (terbaru dulu), untuk saran saat mengetik. */
@@ -199,7 +250,7 @@ async function getDestinations(req, res) {
 
 const remove = deleteHandler({
     table: 'outbounds', idCol: 'outbound_id', sign: 1, label: 'Barang keluar',
-    mockRows: mockOutbounds, mockAssets: _mockAssets,
+    mockRows: mockOutbounds, mockAssets: _mockAssets, mockLocations: _mockLocations,
     // Sama dengan pengelompokan di riwayat dan surat jalan
     group: r => {
         if (r.batch_id) return ['batch_id = ?', [r.batch_id]];
@@ -208,4 +259,4 @@ const remove = deleteHandler({
     }
 });
 
-module.exports = { getAll, create, remove, getDestinations };
+module.exports = { getAll, create, save, withDeliveryLock, remove, getDestinations };

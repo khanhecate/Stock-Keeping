@@ -13,6 +13,7 @@ public class MainApp extends Application {
     @Override
     public void start(Stage stage) throws Exception {
         
+        com.inventory.util.Ui.start(getHostServices());
         URL fxmlLocation = getClass().getResource("/fxml/Login.fxml");
         
         if (fxmlLocation == null) {

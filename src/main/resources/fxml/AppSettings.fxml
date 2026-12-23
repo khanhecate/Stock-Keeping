@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import com.inventory.util.IconView?>
+<?import com.inventory.view.Banner?>
+<?import com.inventory.view.LogoTile?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox spacing="16.0" styleClass="page" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.inventory.controller.AppSettingsController">
+    <fx:define><ToggleGroup fx:id="background" /></fx:define>
+    <Banner fx:id="banner" />
+    <ScrollPane fx:id="scroll" fitToWidth="true" hbarPolicy="NEVER" styleClass="plain-scroll" VBox.vgrow="ALWAYS">
+        <VBox fx:id="content" spacing="16.0">
+            <HBox alignment="CENTER_LEFT" spacing="18.0" styleClass="card">
+                <LogoTile size="88.0" />
+                <VBox spacing="10.0" HBox.hgrow="ALWAYS">
+                    <Label styleClass="section-title" text="Logo Perusahaan" />
+                    <Label styleClass="field-hint" wrapText="true" minHeight="-Infinity" text="Tampil di layar login, menu samping, dan kop Surat Jalan, di Web maupun Desktop. PNG transparan berbentuk persegi paling cocok." />
+                    <HBox alignment="CENTER_LEFT" spacing="10.0">
+                        <Button fx:id="btnChooseLogo" onAction="#handleChooseLogo" styleClass="btn-secondary" text="Ganti Logo" />
+                        <Button fx:id="btnResetLogo" onAction="#handleResetLogo" styleClass="btn-link" text="Pakai logo bawaan" />
+                        <Region HBox.hgrow="ALWAYS" />
+                        <Label styleClass="field-label" text="Latar logo" />
+                        <RadioButton fx:id="radDark" onAction="#handleBackground" text="Gelap" toggleGroup="$background" />
+                        <RadioButton fx:id="radLight" onAction="#handleBackground" text="Putih" toggleGroup="$background" />
+                    </HBox>
+                </VBox>
+            </HBox>
+
+            <VBox spacing="14.0" styleClass="card">
+                <Label styleClass="section-title" text="Identitas Perusahaan" />
+                <GridPane hgap="16.0" vgap="14.0">
+                    <columnConstraints><ColumnConstraints percentWidth="50.0" /><ColumnConstraints percentWidth="50.0" /></columnConstraints>
+                    <VBox spacing="6.0"><Label styleClass="field-label" text="Nama PT" /><TextField fx:id="txtName" accessibleText="Nama PT" /></VBox>
+                    <VBox spacing="6.0" GridPane.columnIndex="1"><Label styleClass="field-label" text="Nama singkat (opsional)" /><TextField fx:id="txtBrand" accessibleText="Nama singkat" /></VBox>
+                    <VBox spacing="6.0" GridPane.rowIndex="1"><Label styleClass="field-label" text="Bidang usaha (opsional)" /><TextField fx:id="txtTagline" accessibleText="Bidang usaha" /></VBox>
+                    <VBox spacing="6.0" GridPane.rowIndex="1" GridPane.columnIndex="1"><Label styleClass="field-label" text="Nama aplikasi" /><TextField fx:id="txtAppName" accessibleText="Nama aplikasi" /></VBox>
+                    <VBox spacing="6.0" GridPane.rowIndex="2"><Label styleClass="field-label" text="Telepon (opsional)" /><TextField fx:id="txtPhone" accessibleText="Telepon" /></VBox>
+                    <VBox spacing="6.0" GridPane.rowIndex="2" GridPane.columnIndex="1"><Label styleClass="field-label" text="Website (opsional)" /><TextField fx:id="txtWebsite" accessibleText="Website" /></VBox>
+                </GridPane>
+                <VBox spacing="6.0">
+                    <Label styleClass="field-label" text="Alamat kantor" />
+                    <TextArea fx:id="txtAddress" prefRowCount="2" wrapText="true" accessibleText="Alamat kantor" />
+                    <Label styleClass="field-hint" wrapText="true" minHeight="-Infinity" text="Alamat asal di Surat Jalan dan kop laporan. Surat Jalan yang sudah dibuat tetap memakai alamat lama." />
+                </VBox>
+            </VBox>
+
+            <VBox spacing="14.0" styleClass="card">
+                <Label styleClass="section-title" text="Dokumen dan Stok" />
+                <GridPane hgap="16.0" vgap="14.0">
+                    <columnConstraints><ColumnConstraints percentWidth="50.0" /><ColumnConstraints percentWidth="50.0" /></columnConstraints>
+                    <VBox spacing="6.0"><Label styleClass="field-label" text="Jabatan &quot;Mengetahui&quot; di laporan" /><TextField fx:id="txtSignerRole" accessibleText="Jabatan penanda tangan" /></VBox>
+                    <VBox spacing="6.0" GridPane.columnIndex="1"><Label styleClass="field-label" text="Nama penanda tangan (opsional)" /><TextField fx:id="txtSignerName" promptText="Kosong = garis tulis tangan" accessibleText="Nama penanda tangan" /></VBox>
+                    <VBox spacing="6.0" GridPane.rowIndex="1"><Label styleClass="field-label" text="Batas stok menipis" /><TextField fx:id="txtLowStock" accessibleText="Batas stok menipis" /></VBox>
+                </GridPane>
+                <VBox spacing="6.0">
+                    <Label styleClass="field-label" text="Catatan di Surat Jalan (opsional)" />
+                    <TextArea fx:id="txtDeliveryNote" prefRowCount="2" wrapText="true" accessibleText="Catatan di Surat Jalan" />
+                </VBox>
+                <CheckBox fx:id="chkLetterheadLogo" text="Tampilkan logo di kop Surat Jalan dan laporan" />
+            </VBox>
+            <HBox alignment="CENTER_RIGHT">
+                <Button fx:id="btnSave" onAction="#handleSave" styleClass="btn-primary" text="Simpan Pengaturan">
+                    <graphic><IconView name="save" size="16" color="#ffffff" /></graphic>
+                </Button>
+            </HBox>
+        </VBox>
+    </ScrollPane>
+</VBox>

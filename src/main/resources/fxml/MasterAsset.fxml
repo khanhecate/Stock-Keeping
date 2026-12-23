@@ -13,82 +13,86 @@
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.ColumnConstraints?>
 
-<VBox prefHeight="700.0" prefWidth="1000.0" spacing="20.0" style="-fx-background-color: #ecf0f1;" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.inventory.controller.MasterAssetController">
+<VBox spacing="20.0" styleClass="page" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.inventory.controller.MasterAssetController">
     <padding><Insets bottom="20.0" left="20.0" right="20.0" top="20.0" /></padding>
 
-    <Label style="-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #2c3e50;" text="Manajemen Data Barang (Aset &amp; ATK)" />
 
-    <VBox spacing="20.0" style="-fx-background-color: white; -fx-padding: 25; -fx-border-color: #e0e0e0; -fx-border-radius: 5; -fx-background-radius: 5;">
-        <GridPane hgap="30.0" vgap="15.0">
+    <VBox spacing="14.0" styleClass="card">
+        <GridPane hgap="20.0" vgap="10.0">
             <columnConstraints>
                 <ColumnConstraints percentWidth="50.0" />
                 <ColumnConstraints percentWidth="50.0" />
             </columnConstraints>
             <children>
-                <VBox spacing="8.0" GridPane.columnIndex="0" GridPane.rowIndex="0">
-                    <Label text="Barcode / Kode Barang" />
+                <VBox spacing="6.0" GridPane.columnIndex="0" GridPane.rowIndex="0">
+                    <Label styleClass="field-label" text="Barcode / Kode Barang" />
                     <HBox spacing="10.0">
                         <TextField fx:id="txtBarcode" prefHeight="35.0" HBox.hgrow="ALWAYS" promptText="Scan atau Klik Generate" />
-                        <Button fx:id="btnGenerate" onAction="#handleGenerateBarcode" prefHeight="35.0" style="-fx-background-color: #2c3e50; -fx-text-fill: white; -fx-cursor: hand;" text="Generate" />
+                        <Button fx:id="btnGenerate" onAction="#handleGenerateBarcode" prefHeight="35.0" styleClass="btn-secondary" text="Generate" />
                     </HBox>
                 </VBox>
-                <VBox spacing="8.0" GridPane.columnIndex="1" GridPane.rowIndex="0">
-                    <Label text="Nama Barang" />
+                <VBox spacing="6.0" GridPane.columnIndex="1" GridPane.rowIndex="0">
+                    <Label styleClass="field-label" text="Nama Barang" />
                     <TextField fx:id="txtName" prefHeight="35.0" promptText="Contoh: Laptop Thinkpad X1" />
                 </VBox>
 
-                <VBox spacing="8.0" GridPane.columnIndex="0" GridPane.rowIndex="1">
-                    <Label text="Kategori" />
+                <VBox spacing="6.0" GridPane.columnIndex="0" GridPane.rowIndex="1">
+                    <Label styleClass="field-label" text="Kategori" />
                     <ComboBox fx:id="cbCategory" prefHeight="35.0" prefWidth="Infinity" promptText="Pilih Kategori" />
                 </VBox>
-                <VBox spacing="8.0" GridPane.columnIndex="1" GridPane.rowIndex="1">
-                    <Label text="Supplier / Vendor" />
+                <VBox spacing="6.0" GridPane.columnIndex="1" GridPane.rowIndex="1">
+                    <Label styleClass="field-label" text="Supplier / Vendor" />
                     <ComboBox fx:id="cbSupplier" prefHeight="35.0" prefWidth="Infinity" promptText="Pilih Supplier" />
                 </VBox>
 
-                <VBox spacing="8.0" GridPane.columnIndex="0" GridPane.rowIndex="2">
-                    <Label text="Status Barang" />
+                <VBox spacing="6.0" GridPane.columnIndex="0" GridPane.rowIndex="2">
+                    <Label styleClass="field-label" text="Status Barang" />
                     <ComboBox fx:id="cbStatus" prefHeight="35.0" prefWidth="Infinity" promptText="Pilih Status" />
                 </VBox>
-                <VBox spacing="8.0" GridPane.columnIndex="1" GridPane.rowIndex="2">
-                    <Label text="Jumlah (Qty) &amp; Satuan" />
+                <VBox spacing="6.0" GridPane.columnIndex="1" GridPane.rowIndex="2">
+                    <Label styleClass="field-label" text="Jumlah (Qty) &amp; Satuan" />
                     <HBox spacing="10.0">
                         <TextField fx:id="txtQty" prefHeight="35.0" HBox.hgrow="ALWAYS" promptText="Jumlah (e.g. 10)" disable="true" />
                         <TextField fx:id="txtUnit" prefHeight="35.0" prefWidth="100.0" promptText="Satuan (pcs)" disable="true" />
                     </HBox>
                 </VBox>
 
-                <VBox spacing="8.0" GridPane.columnIndex="0" GridPane.columnSpan="2" GridPane.rowIndex="3">
-                    <Label text="Spesifikasi (Detail)" />
-                    <TextArea fx:id="txtSpec" prefHeight="80.0" promptText="Input Spesifikasi Lengkap (RAM, CPU, SN, dll)" />
+                <VBox spacing="6.0" GridPane.columnIndex="0" GridPane.rowIndex="3">
+                    <Label styleClass="field-label" text="Lokasi Utama" />
+                    <ComboBox fx:id="cbPlace" prefHeight="35.0" prefWidth="Infinity" promptText="Kantor (HO)" />
+                    <Label fx:id="lblPlaces" styleClass="field-hint" wrapText="true" minHeight="-Infinity" />
+                </VBox>
+                <VBox spacing="6.0" GridPane.columnIndex="1" GridPane.rowIndex="3">
+                    <Label styleClass="field-label" text="Spesifikasi (Detail)" />
+                    <TextArea fx:id="txtSpec" minHeight="52.0" prefHeight="52.0" wrapText="true" promptText="Input Spesifikasi Lengkap (RAM, CPU, SN, dll)" />
                 </VBox>
             </children>
         </GridPane>
 
         <HBox alignment="CENTER_RIGHT" spacing="15.0">
-            <Button fx:id="btnSave" onAction="#handleSave" prefHeight="35.0" prefWidth="110.0" style="-fx-background-color: #5d87ff; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Simpan" />
-            <Button fx:id="btnUpdate" disable="true" onAction="#handleUpdate" prefHeight="35.0" prefWidth="110.0" style="-fx-background-color: #f39c12; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Ubah" />
-            <Button fx:id="btnDelete" disable="true" onAction="#handleDelete" prefHeight="35.0" prefWidth="110.0" style="-fx-background-color: #e74c3c; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Hapus" />
-            <Button onAction="#handleClear" prefHeight="35.0" prefWidth="110.0" style="-fx-background-color: #8c98a4; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Batal" />
+            <Button fx:id="btnSave" onAction="#handleSave" prefHeight="35.0" prefWidth="110.0" styleClass="btn-primary" text="Simpan" />
+            <Button fx:id="btnUpdate" disable="true" onAction="#handleUpdate" prefHeight="35.0" prefWidth="110.0" styleClass="btn-secondary" text="Ubah" />
+            <Button fx:id="btnDelete" disable="true" onAction="#handleDelete" prefHeight="35.0" prefWidth="110.0" styleClass="btn-danger" text="Hapus" />
+            <Button onAction="#handleClear" prefHeight="35.0" prefWidth="110.0" styleClass="btn-secondary" text="Batal" />
         </HBox>
     </VBox>
 
-    <VBox VBox.vgrow="ALWAYS" style="-fx-background-color: white; -fx-padding: 15; -fx-border-color: #e0e0e0; -fx-border-radius: 5;" spacing="10.0">
+    <VBox VBox.vgrow="ALWAYS" styleClass="card" spacing="10.0">
         <HBox alignment="CENTER_LEFT" spacing="10.0">
-            <Label style="-fx-font-weight: bold; -fx-text-fill: #7f8c8d;" text="Cari Barang:" />
-            <TextField fx:id="txtSearch" prefHeight="30.0" prefWidth="300.0" promptText="Ketik nama atau barcode..." style="-fx-background-radius: 15;" />
+            <Label styleClass="section-title" text="Cari Barang:" />
+            <TextField fx:id="txtSearch" prefHeight="30.0" prefWidth="300.0" promptText="Ketik nama atau barcode..." />
         </HBox>
 
         <TableView fx:id="tableAsset" VBox.vgrow="ALWAYS">
             <columns>
-                <TableColumn fx:id="colBarcode" prefWidth="120.0" text="Barcode" />
-                <TableColumn fx:id="colName" prefWidth="200.0" text="Nama Barang" />
-                <TableColumn fx:id="colCategory" prefWidth="100.0" text="Kategori" />
-                <TableColumn fx:id="colSupplier" prefWidth="130.0" text="Supplier" />
-                <TableColumn fx:id="colStatus" prefWidth="90.0" text="Status" />
-                <TableColumn fx:id="colQty" prefWidth="60.0" text="Qty" />
-                <TableColumn fx:id="colUnit" prefWidth="70.0" text="Satuan" />
-                <TableColumn fx:id="colSpec" prefWidth="200.0" text="Spesifikasi" />
+                <TableColumn fx:id="colBarcode" minWidth="118.0" prefWidth="120.0" text="Barcode" />
+                <TableColumn fx:id="colName" minWidth="135.0" prefWidth="200.0" text="Nama Barang" />
+                <TableColumn fx:id="colCategory" minWidth="90.0" prefWidth="100.0" text="Kategori" />
+                <TableColumn fx:id="colSupplier" minWidth="75.0" prefWidth="110.0" text="Supplier" />
+                <TableColumn fx:id="colStatus" minWidth="80.0" prefWidth="90.0" text="Status" />
+                <TableColumn fx:id="colQty" minWidth="82.0" prefWidth="85.0" styleClass="num" text="Stok" />
+                <TableColumn fx:id="colPlaces" minWidth="125.0" prefWidth="140.0" text="Lokasi" />
+                <TableColumn fx:id="colSpec" minWidth="60.0" prefWidth="120.0" text="Spesifikasi" />
             </columns>
         </TableView>
     </VBox>

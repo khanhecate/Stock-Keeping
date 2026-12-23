@@ -6,6 +6,7 @@
 const { getPool, isDbConnected } = require('../config/database');
 const { isValidDate, todayWIB, parseCount } = require('../utils/rules');
 const COMPANY = require('../public/js/company');
+const { withStocks, stockText } = require('../utils/stock');
 const loanController = require('./loanController');
 const bookingController = require('./bookingController');
 const reportController = require('./reportController');
@@ -91,23 +92,24 @@ async function history() {
 
 async function stock() {
     requireDb();
-    const [data] = await getPool().query(
-        `SELECT a.barcode_code, a.name, a.quantity, a.unit, a.status, c.name AS category_name, l.name AS location_name
+    const [rows] = await getPool().query(
+        `SELECT a.asset_id, a.barcode_code, a.name, a.quantity, a.unit, a.status, c.name AS category_name, l.name AS location_name
          FROM assets a
          LEFT JOIN categories c ON a.category_id = c.category_id
          LEFT JOIN locations l ON a.location_id = l.location_id
          WHERE a.is_deleted = 0
          ORDER BY c.name, a.name, a.asset_id`);
+    const data = await withStocks(getPool(), rows);
     const empty = data.filter(r => r.quantity === 0).length;
     return {
         title: 'LAPORAN STOK BARANG',
         file: 'laporan-stok-barang',
         meta: [[`Posisi stok per: ${formatDate(todayWIB())}`, '']],
         columns: [
-            { label: 'Barcode', width: 12 }, { label: 'Nama Barang', width: 28 }, { label: 'Kategori', width: 17 }, { label: 'Lokasi', width: 16 },
+            { label: 'Barcode', width: 12 }, { label: 'Nama Barang', width: 26 }, { label: 'Kategori', width: 15 }, { label: 'Lokasi', width: 20 },
             { label: 'Stok', width: 7, align: 'right' }, { label: 'Satuan', width: 8, align: 'center' }, { label: 'Status', width: 10, align: 'center' }
         ],
-        rows: data.map(r => [r.barcode_code, r.name, r.category_name, r.location_name, r.quantity, r.unit, r.status]),
+        rows: data.map(r => [r.barcode_code, r.name, r.category_name, stockText(r), r.quantity, r.unit, r.status]),
         summary: [`Jumlah: ${data.length} jenis barang, ${data.length - empty} ada stoknya, ${empty} kosong.`]
     };
 }
@@ -119,40 +121,44 @@ async function card(query) {
     const id = parseCount(query.asset_id, 1);
     if (id === null) throw new ReportError('Pilih barang yang akan dicetak kartu stoknya!');
     const pool = getPool();
-    const [[item]] = await pool.query(
+    const [found] = await pool.query(
         `SELECT a.*, c.name AS category_name, l.name AS location_name FROM assets a
          LEFT JOIN categories c ON a.category_id = c.category_id
          LEFT JOIN locations l ON a.location_id = l.location_id
          WHERE a.asset_id = ?`, [id]);
-    if (!item) throw new ReportError('Barang tidak ditemukan!', 404);
+    if (!found.length) throw new ReportError('Barang tidak ditemukan!', 404);
+    const [item] = await withStocks(pool, found);
 
     const [[inbounds], [outbounds], [borrowed], [opnames]] = await Promise.all([
-        pool.query('SELECT i.*, s.name AS supplier_name FROM inbounds i LEFT JOIN suppliers s ON i.supplier_id = s.supplier_id WHERE i.asset_id = ?', [id]),
-        pool.query('SELECT o.*, l.name AS location_name FROM outbounds o LEFT JOIN locations l ON o.location_id = l.location_id WHERE o.asset_id = ?', [id]),
+        pool.query('SELECT i.*, s.name AS supplier_name, l.name AS location_name FROM inbounds i LEFT JOIN suppliers s ON i.supplier_id = s.supplier_id LEFT JOIN locations l ON l.location_id = i.location_id WHERE i.asset_id = ?', [id]),
+        pool.query('SELECT o.*, l.name AS location_name, ol.name AS origin_location_name FROM outbounds o LEFT JOIN locations l ON o.location_id = l.location_id LEFT JOIN locations ol ON o.origin_location_id = ol.location_id WHERE o.asset_id = ?', [id]),
         pool.query('SELECT * FROM loans WHERE asset_id = ?', [id]),
-        pool.query('SELECT * FROM stock_opnames WHERE asset_id = ?', [id])
+        pool.query('SELECT so.*, l.name AS location_name FROM stock_opnames so LEFT JOIN locations l ON l.location_id = so.location_id WHERE so.asset_id = ?', [id])
     ]);
 
     const join = (...parts) => parts.filter(Boolean).join(' - ');
     const recordedOn = r => String(r.created_at).slice(0, 10);
     const isScheduled = r => r.outbound_date > recordedOn(r);
+    // Pindah antar gudang tidak mengubah total. Kiriman lama tanpa lokasi asal dulu mengurangi total.
+    const isTransfer = r => r.origin_location_id && r.location_id;
     const events = [
         ...inbounds.map(r => ({
             date: r.inbound_date, at: r.created_at, change: r.quantity,
-            text: join(`Barang masuk${r.supplier_name ? ` dari ${r.supplier_name}` : ''}`, r.doc_number && `Dok: ${r.doc_number}`, r.notes)
+            text: join(`Barang masuk${r.supplier_name ? ` dari ${r.supplier_name}` : ''}${r.location_name ? ` ke ${r.location_name}` : ''}`, r.doc_number && `Dok: ${r.doc_number}`, r.notes)
         })),
         ...outbounds.map(r => ({
             // Stok berkurang saat dicatat, jadi pengiriman terjadwal ditaruh di tanggal pencatatannya
-            date: isScheduled(r) ? recordedOn(r) : r.outbound_date, at: r.created_at, change: -r.quantity,
-            text: join(`Barang keluar ke ${r.customer_name || r.location_name || r.destination || '-'}`, isScheduled(r) && `Jadwal kirim: ${formatDate(r.outbound_date)}`, r.delivery_number && `SJ: ${r.delivery_number}`, r.purpose)
+            date: isScheduled(r) ? recordedOn(r) : r.outbound_date, at: r.created_at, change: isTransfer(r) ? 0 : -r.quantity,
+            text: join(isTransfer(r) ? `Pindah ${r.quantity} ${item.unit || 'pcs'} dari ${r.origin_location_name} ke ${r.location_name}`
+                : `Barang keluar${r.origin_location_name ? ` dari ${r.origin_location_name}` : ''} ke ${r.customer_name || r.location_name || r.destination || '-'}`, isScheduled(r) && `Jadwal kirim: ${formatDate(r.outbound_date)}`, r.delivery_number && `SJ: ${r.delivery_number}`, r.purpose)
         })),
         ...borrowed.map(r => ({ date: r.loan_date, at: r.created_at, change: -r.quantity, text: join(`Dipinjam ${r.pic_name} (${r.division})`, r.purpose) })),
         ...borrowed.filter(r => r.status === 'Kembali').map(r => ({
             date: r.actual_return_date || r.loan_date, at: '9999', change: r.quantity, text: `Dikembalikan ${r.pic_name} (${r.division})`
         })),
         ...opnames.map(r => ({
-            date: String(r.created_at).slice(0, 10), at: r.created_at, change: r.physical_qty - r.system_qty,
-            text: join(`Stock opname: sistem ${r.system_qty}, fisik ${r.physical_qty}`, r.notes)
+            date: String(r.created_at).slice(0, 10), at: r.created_at, change: r.physical_qty - r.system_qty - r.late_change,
+            text: join(`Stock opname${r.location_name ? ` di ${r.location_name}` : ''}: sistem ${r.system_qty}, fisik ${r.physical_qty}`, r.late_change && `Transaksi menyusul: ${signed(r.late_change)}`, r.notes)
         }))
     ].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.at).localeCompare(String(b.at)));
 
@@ -173,7 +179,7 @@ async function card(query) {
         file: `kartu-stok-${id}`,
         meta: [
             [`Barang: ${item.name}`, `Kode: ${item.barcode_code || '-'}`],
-            [`Kategori: ${item.category_name || '-'}`, `Lokasi: ${item.location_name || '-'}`]
+            [`Kategori: ${item.category_name || '-'}`, `Lokasi: ${stockText(item)}`]
         ],
         columns: [
             { label: 'Tanggal', width: 12, align: 'center' }, { label: 'Keterangan', width: 52 },
@@ -182,7 +188,7 @@ async function card(query) {
         rows,
         summary: [`Total masuk ${totalIn}, total keluar ${totalOut}, stok sekarang ${item.quantity} ${item.unit || 'pcs'}.`],
         notes: [
-            'Saldo awal dihitung mundur dari stok sekarang. Perubahan jumlah lewat Edit Data Barang tidak tercatat sebagai transaksi, jadi ikut terhitung di saldo awal.',
+            'Saldo adalah total semua lokasi dan dihitung mundur dari stok sekarang. Perpindahan antar gudang tidak mengubah saldo.',
             ...(borrowed.some(r => r.status === 'Kembali') ? ['Pengembalian tidak menyimpan jam, jadi ditaruh di akhir harinya. Saldo di tengah hari itu bisa berbeda dari kejadian sebenarnya.'] : []),
             ...(negative ? ['PERHATIAN: ada saldo minus. Artinya ada transaksi bertanggal mundur atau perubahan stok yang tidak tercatat. Periksa dengan stock opname.'] : [])
         ]
@@ -199,7 +205,8 @@ async function opname(query) {
     if (!isValidDate(from) || !isValidDate(to)) throw new ReportError('Tanggal tidak valid!');
     if (from > to) throw new ReportError('Tanggal awal tidak boleh setelah tanggal akhir!');
     const [data] = await getPool().query(
-        `SELECT so.*, a.barcode_code, a.name, a.unit FROM stock_opnames so JOIN assets a ON so.asset_id = a.asset_id
+        `SELECT so.*, a.barcode_code, a.name, a.unit, l.name AS location_name FROM stock_opnames so JOIN assets a ON so.asset_id = a.asset_id
+         LEFT JOIN locations l ON l.location_id = so.location_id
          WHERE so.created_at >= ? AND so.created_at < DATE_ADD(?, INTERVAL 1 DAY) ORDER BY so.created_at, so.opname_id`, [from, to]);
     const different = data.filter(r => r.physical_qty !== r.system_qty).length;
     return {
@@ -207,11 +214,11 @@ async function opname(query) {
         file: 'berita-acara-stock-opname',
         meta: [[`Periode pemeriksaan: ${from === to ? formatDate(from) : `${formatDate(from)} s/d ${formatDate(to)}`}`, '']],
         columns: [
-            { label: 'Waktu', width: 13, align: 'center' }, { label: 'Barcode', width: 12 }, { label: 'Nama Barang', width: 23 }, { label: 'Satuan', width: 7, align: 'center' },
+            { label: 'Waktu', width: 13, align: 'center' }, { label: 'Barcode', width: 12 }, { label: 'Nama Barang', width: 21 }, { label: 'Lokasi', width: 13 }, { label: 'Satuan', width: 7, align: 'center' },
             { label: 'Stok Sistem', width: 8, align: 'right' }, { label: 'Stok Fisik', width: 8, align: 'right' }, { label: 'Selisih', width: 7, align: 'right' },
-            { label: 'Catatan', width: 19 }, { label: 'Petugas', width: 13 }
+            { label: 'Catatan', width: 15 }, { label: 'Petugas', width: 11 }
         ],
-        rows: data.map(r => [String(r.created_at).slice(0, 16), r.barcode_code, r.name, r.unit, r.system_qty, r.physical_qty, signed(r.physical_qty - r.system_qty), r.notes, r.opname_by]),
+        rows: data.map(r => [String(r.created_at).slice(0, 16), r.barcode_code, r.name, r.location_name || 'Semua', r.unit, r.system_qty, r.physical_qty, signed(r.physical_qty - r.system_qty), r.notes, r.opname_by]),
         empty: 'Tidak ada stock opname pada periode ini.',
         summary: data.length ? [`${data.length} pemeriksaan: ${data.length - different} cocok, ${different} selisih.`] : []
     };
@@ -225,7 +232,7 @@ async function delivery(query) {
     if (id === null) throw new ReportError('Pilih pengiriman yang akan dibuatkan surat jalan!');
     const pool = getPool();
     const [[main]] = await pool.query(
-        'SELECT o.*, l.name AS location_name, l.address AS location_address FROM outbounds o LEFT JOIN locations l ON o.location_id = l.location_id WHERE o.outbound_id = ?', [id]);
+        'SELECT o.*, l.name AS location_name, l.address AS location_address, l.is_office FROM outbounds o LEFT JOIN locations l ON o.location_id = l.location_id WHERE o.outbound_id = ?', [id]);
     if (!main) throw new ReportError('Data barang keluar tidak ditemukan!', 404);
 
     // Satu pengiriman = satu batch. Catatan lama tanpa batch digabung berdasarkan nomor surat jalan dan pelanggan.
@@ -251,7 +258,7 @@ async function delivery(query) {
                 address: main.origin_name ? main.origin_address : COMPANY.address,
                 phone: COMPANY.phone
             },
-            { label: 'Kepada', name: toName || '-', address: addresses.join(' / ') || main.location_address || null }
+            { label: 'Kepada', name: toName || '-', address: addresses.join(' / ') || (main.is_office ? COMPANY.address : main.location_address) || null }
         ],
         columns: [
             { label: 'Barcode', width: 18 }, { label: 'Nama Barang', width: 34 }, { label: 'Jumlah', width: 10, align: 'right' },

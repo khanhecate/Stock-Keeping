@@ -167,6 +167,46 @@ async function ensureAppSettings(p) {
     }
 }
 
+/** Transaksi dari Desktop dan koreksi opname (sama dengan migrations/013). */
+async function ensureSync(p) {
+    try {
+        await p.query(`
+            CREATE TABLE IF NOT EXISTS sync_transactions (
+                sync_id INT AUTO_INCREMENT PRIMARY KEY,
+                client_code VARCHAR(64) NOT NULL,
+                type ENUM('inbound','outbound') NOT NULL,
+                payload TEXT NOT NULL,
+                payload_hash CHAR(64) NOT NULL,
+                status ENUM('applied','review','rejected') NOT NULL,
+                reason VARCHAR(1000) DEFAULT NULL,
+                batch_id INT DEFAULT NULL,
+                user_id INT NOT NULL,
+                user_name VARCHAR(100) NOT NULL,
+                recorded_at DATETIME NOT NULL,
+                received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                reviewed_by VARCHAR(100) DEFAULT NULL,
+                reviewed_at DATETIME DEFAULT NULL,
+                review_note VARCHAR(500) DEFAULT NULL,
+                UNIQUE KEY uq_sync_code (client_code),
+                INDEX idx_sync_status (status)
+            ) ENGINE=InnoDB`);
+        await p.query('ALTER TABLE stock_opnames ADD COLUMN IF NOT EXISTS late_change INT NOT NULL DEFAULT 0 AFTER physical_qty');
+    } catch (e) {
+        console.warn('[Database Warning] Gagal menyiapkan tabel sinkronisasi:', e.message);
+    }
+}
+
+/** Stok per lokasi (migrations/014). Isinya aman diulang, jadi file yang sama dijalankan tiap server menyala. */
+async function ensureStockLocations(p) {
+    const sql = fs.readFileSync(path.join(__dirname, '../database/migrations/014_stock_per_location.sql'), 'utf8').replace(/^--.*$/gm, '');
+    try {
+        for (const statement of sql.split(';').map(s => s.trim()).filter(Boolean)) await p.query(statement);
+    } catch (e) {
+        // Tanpa tabel ini stok tidak bisa dicatat dengan benar, jadi server tidak boleh lanjut memakai database
+        throw new Error(`Penyiapan stok per lokasi gagal: ${e.message}`);
+    }
+}
+
 /**
  * Test database connection and auto-initialize tables if needed
  */
@@ -218,6 +258,8 @@ async function initDatabase() {
         await ensureAssetImages(p);
         await ensureShipmentColumns(p);
         await ensureAppSettings(p);
+        await ensureSync(p);
+        await ensureStockLocations(p);
         return true;
     } catch (err) {
         isConnected = false;

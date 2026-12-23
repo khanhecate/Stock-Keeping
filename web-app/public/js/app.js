@@ -78,6 +78,7 @@ function startSession(user) {
     renderCurrentUser();
     applyUserPermissions(currentUser.permissions);
     applyReportPermissions();
+    if (hasPermission('admin_modules')) loadSyncReview(); // jumlah di menu
 
     if (!appBooted) {
         initNavigation();
@@ -273,6 +274,7 @@ function loadView(viewName) {
         'dashboard': ['Dashboard Utama', 'Ringkasan operasional dan status inventaris terkini'],
         'assets': ['Data Barang', 'Kelola stok, spesifikasi, dan barcode barang'],
         'settings': ['Pengaturan Aplikasi', 'Identitas perusahaan, ikon, dan aturan yang berlaku untuk semua pengguna'],
+        'sync-review': ['Perlu Diperiksa', 'Transaksi dari Desktop yang belum bisa dicatat dan menunggu keputusan admin'],
         'modules': ['Pengaturan Modul', 'Nyalakan atau matikan modul untuk semua pengguna'],
         'categories': ['Kategori Barang', 'Kelompokkan barang berdasarkan jenis dan tipe aset/habis pakai'],
         'rooms': ['Ruang Pertemuan / Rapat', 'Daftar ruangan rapat yang tersedia untuk reservasi kantor'],
@@ -311,6 +313,7 @@ function loadView(viewName) {
         case 'reports': loadReportsData(); break;
         case 'users': loadUsersData(); break;
         case 'access': loadAccessData(); break;
+        case 'sync-review': loadSyncReview(); break;
         case 'modules': loadModulesData(); break;
         case 'settings': loadSettingsForm(); break;
     }
@@ -441,7 +444,7 @@ function renderAssetsTable(items) {
             <td>${escapeHtml(a.category_name || '-')}</td>
             <td><strong>${a.quantity}</strong> ${escapeHtml(a.unit || 'pcs')}</td>
             <td>${getStatusBadge(a.status)}</td>
-            <td>${escapeHtml(a.location_name || '-')}</td>
+            <td>${stockPlacesHtml(a)}</td>
             <td style="white-space:nowrap;">
                 <button class="btn btn-secondary btn-sm" onclick="openEditAssetModal(${a.asset_id})">${icon('pencil')} Edit</button>
                 <button class="btn btn-danger btn-sm" onclick="confirmDeleteAsset(${a.asset_id}, '${escapeHtml(a.name)}')" title="Hapus" aria-label="Hapus">${icon('trash-2')}</button>
@@ -450,11 +453,49 @@ function renderAssetsTable(items) {
     `).join('');
 }
 
+/* ---------- Stok per lokasi ---------- */
+
+/** Jumlah satu barang di satu lokasi. */
+const stockAt = (item, locationId) => item.stocks?.find(s => String(s.location_id) === String(locationId))?.quantity || 0;
+
+/** "50 di Gudang Material dan 3 di Kantor (HO)" */
+const stockPlaces = stocks => stocks.map(s => `${s.quantity} di ${s.name}`).join(' dan ');
+
+/** Satu lokasi cukup namanya; lebih dari satu disertai jumlahnya. */
+function stockPlacesHtml(item) {
+    const stocks = item.stocks || [];
+    if (stocks.length === 0) return `<span style="color:var(--text-secondary);">${escapeHtml(item.location_name || '-')}</span>`;
+    if (stocks.length === 1) return escapeHtml(stocks[0].name);
+    return `<div class="stock-places">${stocks.map(s => `<div>${escapeHtml(s.name)}: <strong>${s.quantity}</strong></div>`).join('')}</div>`;
+}
+
+const locationOptions = locations => locations.map(l => `<option value="${l.location_id}">${escapeHtml(l.name)}</option>`).join('');
+
+/** Lokasi yang menyimpan jenis barang terbanyak, dipakai sebagai pilihan awal. */
+function busiestLocation(assets, locations) {
+    const count = l => assets.filter(a => stockAt(a, l.location_id) > 0).length;
+    return locations.reduce((best, l) => (!best || count(l) > count(best) ? l : best), null)?.location_id ?? '';
+}
+
+/** Formulir barang: stok hanya diisi saat barang baru. Setelah itu tampil rinciannya per lokasi. */
+function showAssetStock(asset) {
+    document.getElementById('assetQtyGroup').hidden = !!asset;
+    document.getElementById('assetQty').disabled = !!asset;
+    document.getElementById('assetStockGroup').hidden = !asset;
+    document.getElementById('assetLocationHint').textContent = asset
+        ? 'Mengganti ini tidak memindahkan stok. Untuk memindahkan, catat Barang Keluar ke gudang sendiri.' : 'Stok awal disimpan di sini. Kosong berarti di kantor.';
+    if (asset) {
+        document.getElementById('assetStocks').innerHTML = asset.stocks?.length
+            ? asset.stocks.map(s => `<div>${escapeHtml(s.name)}: <strong>${s.quantity}</strong> ${escapeHtml(asset.unit || 'pcs')}</div>`).join('') : '<div>Stok kosong</div>';
+    }
+}
+
 async function openAddAssetModal() {
     document.getElementById('assetForm').reset();
     document.getElementById('assetId').value = '';
     document.getElementById('assetModalTitle').textContent = 'Tambah Barang Baru';
     document.getElementById('assetBarcode').readOnly = false;
+    showAssetStock(null);
 
     // Populate Category, Supplier, Location options
     await populateAssetDropdowns();
@@ -482,7 +523,7 @@ async function openEditAssetModal(id) {
     document.getElementById('assetCategory').value = asset.category_id || '';
     document.getElementById('assetSupplier').value = asset.supplier_id || '';
     document.getElementById('assetLocation').value = asset.location_id || '';
-    document.getElementById('assetQty').value = asset.quantity ?? 1;
+    showAssetStock(asset);
     document.getElementById('assetUnit').value = asset.unit || 'pcs';
     document.getElementById('assetStatus').value = asset.status || 'Tersedia';
     document.getElementById('assetSpec').value = asset.specification || '';
@@ -512,8 +553,7 @@ async function populateAssetDropdowns() {
 
     const locSelect = document.getElementById('assetLocation');
     if (locSelect && locs.data) {
-        locSelect.innerHTML = '<option value="">-- Pilih Lokasi --</option>' +
-            locs.data.map(l => `<option value="${l.location_id}">${escapeHtml(l.name)}</option>`).join('');
+        locSelect.innerHTML = '<option value="">-- Pilih Lokasi --</option>' + locationOptions(locs.data);
     }
 
     const statSelect = document.getElementById('assetStatus');
@@ -531,7 +571,7 @@ async function handleAssetSubmit(e) {
         category_id: document.getElementById('assetCategory').value,
         supplier_id: document.getElementById('assetSupplier').value,
         location_id: document.getElementById('assetLocation').value,
-        quantity: document.getElementById('assetQty').value,
+        ...(id ? {} : { quantity: document.getElementById('assetQty').value }),
         unit: document.getElementById('assetUnit').value,
         status: document.getElementById('assetStatus').value,
         specification: document.getElementById('assetSpec').value
@@ -734,18 +774,27 @@ async function loadLocationsData() {
         <tr>
             <td>${i + 1}</td>
             <td><strong>${escapeHtml(l.name)}</strong></td>
+            <td style="white-space:nowrap;">${l.item_count ? `${l.item_count} jenis barang` : 'Kosong'}</td>
             <td>${l.address ? escapeHtml(l.address) : '<span style="color:var(--text-secondary);">Belum diisi</span>'}</td>
             <td>${escapeHtml(l.description || '-')}</td>
-            <td>
+            <td style="white-space:nowrap;">
                 <button class="btn btn-secondary btn-sm" onclick="openEditLocationModal(${l.location_id})">${icon('pencil')} Edit</button>
-                <button class="btn btn-danger btn-sm" onclick="deleteLocation(${l.location_id})" title="Hapus" aria-label="Hapus">${icon('trash-2')}</button>
+                ${l.is_office ? '' : `<button class="btn btn-danger btn-sm" onclick="deleteLocation(${l.location_id})" title="Hapus" aria-label="Hapus">${icon('trash-2')}</button>`}
             </td>
         </tr>
     `).join('');
 }
 
+/** Alamat kantor diatur di Pengaturan Aplikasi, jadi di sini hanya ditampilkan. */
+function lockLocationAddress(locked) {
+    document.getElementById('locationAddress').readOnly = locked;
+    document.getElementById('locationAddressHint').textContent = locked
+        ? 'Alamat kantor mengikuti menu Pengaturan Aplikasi.' : 'Dipakai sebagai alamat asal atau tujuan di Surat Jalan.';
+}
+
 function openAddLocationModal() {
     document.getElementById('locationForm').reset();
+    lockLocationAddress(false);
     document.getElementById('locationId').value = '';
     document.getElementById('locationModalTitle').textContent = 'Tambah Lokasi';
     openModal('locationModal');
@@ -759,6 +808,7 @@ function openEditLocationModal(id) {
     document.getElementById('locationName').value = l.name;
     document.getElementById('locationDesc').value = l.description || '';
     document.getElementById('locationAddress').value = l.address || '';
+    lockLocationAddress(!!l.is_office);
     openModal('locationModal');
 }
 
@@ -1055,30 +1105,54 @@ function addItemRow(listId, focus = false) {
         <div class="form-group"><label for="item-asset-${n}">Barang *</label>
             <select id="item-asset-${n}" class="form-control" data-field="asset" required>
                 <option value="">-- Pilih Barang --</option>
-                ${itemRowStock[listId].map(a => `<option value="${a.asset_id}">[${escapeHtml(a.barcode_code || '-')}] ${escapeHtml(a.name)} (Stok: ${a.quantity} ${escapeHtml(a.unit || 'pcs')})</option>`).join('')}
-            </select></div>
+                ${itemRowStock[listId].map(a => `<option value="${a.asset_id}"></option>`).join('')}
+            </select><small class="item-stock" id="item-stock-${n}" aria-live="polite"></small></div>
         <div class="form-group"><label for="item-qty-${n}">Jumlah *</label>
-            <input type="number" id="item-qty-${n}" class="form-control" data-field="qty" min="1" step="1" value="1" required></div>
+            <input type="number" id="item-qty-${n}" class="form-control" data-field="qty" min="1" step="1" value="1" aria-describedby="item-stock-${n}" required></div>
         <div class="form-group"><label for="item-note-${n}">Keterangan</label>
             <input type="text" id="item-note-${n}" class="form-control" data-field="note" maxlength="255"></div>
         <button type="button" class="btn btn-danger btn-sm ship-remove" aria-label="Hapus barang ini" title="Hapus">${icon('trash-2')}</button>`;
     row.querySelector('.ship-remove').addEventListener('click', () => { row.remove(); syncItemRows(listId); });
     row.querySelector('[data-field="asset"]').addEventListener('change', () => syncItemRows(listId));
+    // Kekurangan baru ditandai setelah selesai mengetik, tapi langsung hilang begitu jumlahnya cukup
+    const qty = row.querySelector('[data-field="qty"]');
+    qty.addEventListener('change', () => syncItemRows(listId));
+    qty.addEventListener('input', () => { if (qty.validity.customError) syncItemRows(listId); });
     document.getElementById(listId).append(row);
     syncItemRows(listId);
     if (focus) row.querySelector('select').focus();
 }
 
-/** Cegah barang yang sama dipilih dua kali; untuk barang keluar, batasi jumlah sesuai stok. */
+/** Lokasi yang sedang dipilih di formulir pemilik daftar barang ini. */
+const itemRowPlace = { inboundItems: 'inboundLocation', outboundItems: 'outboundOrigin' };
+
+/** Tampilkan stok di lokasi terpilih, cegah barang yang sama dipilih dua kali, dan batasi barang keluar sesuai stok di lokasi asalnya. */
 function syncItemRows(listId) {
     const rows = [...document.querySelectorAll(`#${listId} .ship-item`)];
     const chosen = rows.map(r => r.querySelector('[data-field="asset"]').value);
+    const place = document.getElementById(itemRowPlace[listId]);
+    const placeName = place.selectedOptions[0]?.textContent || '';
+    const labels = new Map(itemRowStock[listId].map(a => [String(a.asset_id),
+        `[${a.barcode_code || '-'}] ${a.name} (${stockAt(a, place.value)} ${a.unit || 'pcs'} di ${placeName})`]));
     rows.forEach((r, i) => {
-        r.querySelectorAll('option').forEach(o => { o.disabled = o.value !== '' && o.value !== chosen[i] && chosen.includes(o.value); });
+        r.querySelectorAll('option').forEach(o => {
+            if (o.value === '') return;
+            o.disabled = o.value !== chosen[i] && chosen.includes(o.value);
+            o.textContent = labels.get(o.value);
+        });
         const item = itemRowStock[listId].find(a => String(a.asset_id) === chosen[i]);
         const qty = r.querySelector('[data-field="qty"]');
-        if (item && listId === 'outboundItems') qty.max = item.quantity;
-        else qty.removeAttribute('max');
+        const hint = r.querySelector('.item-stock');
+        const here = item ? stockAt(item, place.value) : 0;
+        const others = item ? item.stocks.filter(s => String(s.location_id) !== place.value) : [];
+        const short = !!item && listId === 'outboundItems' && Number(qty.value) > here;
+        const text = !item ? '' : short
+            ? `Stok di ${placeName} hanya ${here}.${others.length ? ` Ada ${stockPlaces(others)}.` : ''}`
+            : `${here} di ${placeName}${others.length ? `, ${stockPlaces(others)}` : ''}`;
+        qty.setCustomValidity(short ? text : '');
+        qty.setAttribute('aria-invalid', String(short));
+        hint.classList.toggle('text-short', short);
+        if (hint.textContent !== text) hint.textContent = text;
         r.querySelector('.ship-remove').disabled = rows.length === 1;
     });
 }
@@ -1104,7 +1178,12 @@ async function deleteTransaction(type, id) {
     const items = inbound
         ? rows.filter(o => o[idKey] === id || (o.batch_id && o.batch_id === rows.find(x => x[idKey] === id)?.batch_id))
         : groupOutbounds(rows).find(g => g.outbound_id === id)?.items || [];
-    const list = items.map(o => `- ${o.asset_name}: stok ${inbound ? '-' : '+'}${o.quantity} ${o.unit || ''}`).join('\n');
+    const list = items.map(o => {
+        const amount = `${o.quantity} ${o.unit || ''}`.trim();
+        if (inbound) return `- ${o.asset_name}: -${amount}${o.location_name ? ` di ${o.location_name}` : ''}`;
+        if (o.origin_location_id && o.location_id) return `- ${o.asset_name}: ${amount} kembali dari ${o.location_name} ke ${o.origin_location_name}`;
+        return `- ${o.asset_name}: +${amount}${o.origin_location_name ? ` di ${o.origin_location_name}` : ''}`;
+    }).join('\n');
     if (!confirm(`Hapus catatan barang ${inbound ? 'masuk' : 'keluar'} ini? Stoknya akan dikembalikan:\n\n${list}\n\nCatatan yang dihapus tidak bisa dipulihkan.`)) return;
 
     const res = await API.delete(`/${type}/${id}`);
@@ -1150,7 +1229,7 @@ async function loadInboundsData() {
             <td>${i + 1}</td>
             <td style="white-space:nowrap;">${g.inbound_date}</td>
             <td>${escapeHtml(g.doc_number || '-')}</td>
-            <td>${escapeHtml(g.supplier_name || '-')}</td>
+            <td>${escapeHtml(g.supplier_name || '-')}${g.location_name ? `<br><small style="color:var(--text-secondary);">Disimpan di ${escapeHtml(g.location_name)}</small>` : ''}</td>
             <td>${itemListHtml(g.items.map(o => ({ ...o, note: o.notes })), '+')}</td>
             <td>${escapeHtml(g.received_by || '-')}</td>
             <td>${deleteTransactionButton('inbounds', g.inbound_id)}</td>
@@ -1159,16 +1238,20 @@ async function loadInboundsData() {
 }
 
 async function openAddInboundModal() {
-    const [assetsRes, suppRes] = await Promise.all([
+    const [assetsRes, suppRes, locsRes] = await Promise.all([
         API.get('/assets'),
-        API.get('/suppliers')
+        API.get('/suppliers'),
+        API.get('/locations')
     ]);
-    if (!assetsRes.success || !suppRes.success) return;
+    if (!assetsRes.success || !suppRes.success || !locsRes.success) return;
 
     document.getElementById('inboundForm').reset();
     setDateToday('inboundDate');
     document.getElementById('inboundSupplier').innerHTML = '<option value="">-- Tanpa Supplier --</option>' +
         suppRes.data.map(s => `<option value="${s.supplier_id}">${escapeHtml(s.name)}</option>`).join('');
+    const place = document.getElementById('inboundLocation');
+    place.innerHTML = locationOptions(locsRes.data);
+    place.value = busiestLocation(assetsRes.data, locsRes.data);
     resetItemRows('inboundItems', assetsRes.data);
     openModal('inboundModal');
 }
@@ -1181,6 +1264,7 @@ async function handleInboundSubmit(e) {
         inbound_date: document.getElementById('inboundDate').value,
         doc_number: document.getElementById('inboundDoc').value,
         supplier_id: document.getElementById('inboundSupplier').value,
+        location_id: document.getElementById('inboundLocation').value,
         items: readItemRows('inboundItems')
     };
 
@@ -1235,7 +1319,7 @@ async function loadOutboundsData() {
             <td>${i + 1}</td>
             <td style="white-space:nowrap;">${g.outbound_date}</td>
             <td>${escapeHtml(g.delivery_number || '-')}</td>
-            <td>${escapeHtml(g.origin_name || COMPANY.name)}${small(g.origin_name ? g.origin_address : '')}</td>
+            <td>${escapeHtml(g.origin_location_name || g.origin_name || COMPANY.name)}${small(g.origin_name ? g.origin_address : '')}</td>
             <td><strong>${escapeHtml(outboundTarget(g))}</strong>${small(g.destination !== outboundTarget(g) ? g.destination : '')}</td>
             <td>
                 ${itemListHtml(g.items.map(o => ({ ...o, note: o.purpose })), 'x ')}
@@ -1293,8 +1377,10 @@ async function openAddOutboundModal() {
     // Barang keluar boleh dijadwalkan, tapi tidak boleh mundur
     const outboundDate = document.getElementById('outboundDate');
     outboundDate.min = outboundDate.value = todayWIB();
-    const options = outboundLocations.map(l => `<option value="${l.location_id}">${escapeHtml(l.name)}</option>`).join('');
-    document.getElementById('outboundOrigin').innerHTML = `<option value="">Kantor ${escapeHtml(COMPANY.name)}</option>${options}`;
+    const options = locationOptions(outboundLocations);
+    const origin = document.getElementById('outboundOrigin');
+    origin.innerHTML = options;
+    origin.value = busiestLocation(assetsRes.data, outboundLocations);
     document.getElementById('outboundLocation').innerHTML = `<option value="">-- Pilih Gudang --</option>${options}`;
     resetItemRows('outboundItems', assetsRes.data.filter(a => a.quantity > 0));
     syncOutboundOrigin();
@@ -1302,11 +1388,18 @@ async function openAddOutboundModal() {
     openModal('outboundModal');
 }
 
+/** Ganti asal pengiriman: alamat, pilihan tujuan, dan stok yang tampil ikut menyesuaikan. */
 function syncOutboundOrigin() {
     const id = document.getElementById('outboundOrigin').value;
     const loc = outboundLocations.find(l => String(l.location_id) === id);
-    document.getElementById('outboundOriginAddress').textContent = !id ? COMPANY.address
-        : loc?.address || 'Alamat gudang ini belum diisi. Lengkapi di menu Lokasi Penyimpanan.';
+    document.getElementById('outboundOriginAddress').textContent = loc?.address || 'Alamat gudang ini belum diisi. Lengkapi di menu Lokasi Penyimpanan.';
+    const target = document.getElementById('outboundLocation');
+    [...target.options].forEach(o => { o.disabled = o.value !== '' && o.value === id; });
+    if (target.value === id) {
+        target.value = '';
+        if (sendToLocation()) fillLocationAddress();
+    }
+    syncItemRows('outboundItems');
 }
 
 /** Tampilkan isian sesuai tujuan: pelanggan atau gudang sendiri. */
@@ -1475,12 +1568,24 @@ async function setBookingStatus(id, newStatus) {
    ========================================================================== */
 
 let stockOpnameList = [];
+let opnameLocations = [];
 
 async function loadStockOpnameData() {
     const search = document.getElementById('searchStockOpname')?.value || '';
-    const res = await API.get(`/stock-opname?search=${encodeURIComponent(search)}`);
-    if (!res.success) return;
+    const [res, locs] = await Promise.all([API.get(`/stock-opname?search=${encodeURIComponent(search)}`), API.get('/locations')]);
+    if (!res.success || !locs.success) return;
     stockOpnameList = res.data || [];
+    opnameLocations = locs.data;
+    const filter = document.getElementById('opnameFilter');
+    const chosen = filter.value;
+    filter.innerHTML = `<option value="">Semua lokasi</option>${locationOptions(opnameLocations)}`;
+    filter.value = opnameLocations.some(l => String(l.location_id) === chosen) ? chosen : '';
+    renderStockOpname();
+}
+
+/** Bila satu lokasi dipilih, angka stoknya hanya untuk lokasi itu. */
+function renderStockOpname() {
+    const place = document.getElementById('opnameFilter').value;
 
     const tbody = document.querySelector('#stockOpnameTable tbody');
     if (!tbody) return;
@@ -1491,7 +1596,8 @@ async function loadStockOpnameData() {
             <td>${barcodeBadge(s.barcode_code)}</td>
             <td><strong>${escapeHtml(s.name)}</strong></td>
             <td><span class="badge ${s.category_type === 'ASET' ? 'badge-info' : 'badge-warning'}">${escapeHtml(s.category_name)}</span></td>
-            <td><strong>${s.quantity}</strong> ${escapeHtml(s.unit || 'pcs')}</td>
+            <td><strong>${place ? stockAt(s, place) : s.quantity}</strong> ${escapeHtml(s.unit || 'pcs')}</td>
+            <td>${place ? escapeHtml(opnameLocations.find(l => String(l.location_id) === place).name) : stockPlacesHtml(s)}</td>
             <td>${getStatusBadge(s.status)}</td>
             <td>
                 <button class="btn btn-primary btn-sm" onclick="openAdjustStockModal(${s.asset_id})">
@@ -1508,17 +1614,29 @@ function openAdjustStockModal(assetId) {
 
     document.getElementById('opnameAssetId').value = item.asset_id;
     document.getElementById('opnameItemName').textContent = `[${item.barcode_code}] ${item.name}`;
-    document.getElementById('opnameSystemQty').textContent = `${item.quantity} ${item.unit || 'pcs'}`;
-    document.getElementById('opnamePhysicalQty').value = item.quantity;
+    // Pilihan awal: lokasi di saringan, atau tempat stok terbanyak barang ini
+    const place = document.getElementById('opnameLocation');
+    place.innerHTML = locationOptions(opnameLocations);
+    place.value = document.getElementById('opnameFilter').value || item.stocks[0]?.location_id || busiestLocation(stockOpnameList, opnameLocations);
+    showOpnameStock();
     document.getElementById('opnameNotes').value = '';
 
     openModal('stockOpnameModal');
+}
+
+/** Angka sistem dan isian awal mengikuti lokasi yang dihitung. */
+function showOpnameStock() {
+    const item = stockOpnameList.find(x => x.asset_id == document.getElementById('opnameAssetId').value);
+    const quantity = stockAt(item, document.getElementById('opnameLocation').value);
+    document.getElementById('opnameSystemQty').textContent = `${quantity} ${item.unit || 'pcs'}`;
+    document.getElementById('opnamePhysicalQty').value = quantity;
 }
 
 async function handleStockOpnameSubmit(e) {
     e.preventDefault();
     const payload = {
         asset_id: document.getElementById('opnameAssetId').value,
+        location_id: document.getElementById('opnameLocation').value,
         physical_qty: document.getElementById('opnamePhysicalQty').value,
         notes: document.getElementById('opnameNotes').value
     };
@@ -1763,6 +1881,8 @@ function initModals() {
     initOutboundCombos();
     document.getElementById('outboundOrigin').addEventListener('change', syncOutboundOrigin);
     document.getElementById('outboundLocation').addEventListener('change', fillLocationAddress);
+    document.getElementById('inboundLocation').addEventListener('change', () => syncItemRows('inboundItems'));
+    document.getElementById('opnameLocation').addEventListener('change', showOpnameStock);
     document.querySelectorAll('[name="sendTo"]').forEach(r => r.addEventListener('change', () => {
         document.getElementById('outboundDestination').value = '';
         syncOutboundTarget();
@@ -1779,6 +1899,7 @@ function initModals() {
     document.getElementById('supplierForm')?.addEventListener('submit', handleSupplierSubmit);
     document.getElementById('loanForm')?.addEventListener('submit', handleLoanSubmit);
     document.getElementById('inboundForm')?.addEventListener('submit', handleInboundSubmit);
+    document.getElementById('syncForm').addEventListener('submit', handleSyncSubmit);
     document.getElementById('settingsForm').addEventListener('submit', handleSettingsSubmit);
     document.getElementById('settingsLogoFile').addEventListener('change', uploadAppLogo);
     document.getElementById('signatureForm')?.addEventListener('submit', handleSignatureSubmit);
@@ -2350,6 +2471,102 @@ async function refreshLogoOnly() {
     document.getElementById('btnResetLogo').hidden = !COMPANY.customLogo;
 }
 
+/* ==========================================================================
+   PERLU DIPERIKSA (TRANSAKSI DARI DESKTOP)
+   ========================================================================== */
+
+let syncPending = [];
+let syncDecision = null; // { id, action: 'process' | 'reject' }
+
+async function loadSyncReview() {
+    const res = await API.get('/sync/review');
+    if (!res.success) {
+        if (currentView === 'sync-review') showToast(res.message, 'error');
+        return;
+    }
+    syncPending = res.pending;
+
+    const count = document.getElementById('syncCount');
+    count.hidden = syncPending.length === 0;
+    count.textContent = syncPending.length;
+    count.setAttribute('aria-label', `${syncPending.length} transaksi menunggu`);
+
+    const muted = text => `<br><small style="color:var(--text-secondary);">${escapeHtml(text)}</small>`;
+    const common = r => `
+        <td style="white-space:nowrap;">${escapeHtml(r.recorded_at.slice(0, 16))}${muted(r.user_name)}</td>
+        <td style="min-width:190px;">
+            <span class="badge ${r.type === 'inbound' ? 'badge-success' : 'badge-info'}">${r.type === 'inbound' ? 'Barang masuk' : 'Barang keluar'}</span><br>
+            <strong>${escapeHtml(r.party || '-')}</strong>${r.number ? muted(`No. ${r.number}`) : ''}${r.date ? muted(`Tanggal ${r.date}`) : ''}
+        </td>`;
+    const items = (r, withStock) => `<ul class="ship-list">${r.items.map(i => {
+        const short = r.type === 'outbound' && (i.stock === null || i.stock < Number(i.quantity));
+        const stock = i.stock === null ? 'tidak ada di data barang'
+            : `stok sekarang ${i.stock}${r.origin ? ` di ${r.origin}` : ''}${i.elsewhere.length ? `, ${stockPlaces(i.elsewhere)}` : ''}`;
+        return `<li>${escapeHtml(i.name)} <strong>${escapeHtml(`${r.type === 'inbound' ? '+' : 'x '}${i.quantity} ${i.unit}`)}</strong>${
+            withStock ? `<br><small class="${short ? 'text-short' : 'text-ok'}">${escapeHtml(stock)}</small>` : ''}</li>`;
+    }).join('')}</ul>`;
+
+    document.querySelector('#syncPendingTable tbody').innerHTML = syncPending.map(r => `
+        <tr>
+            ${common(r)}
+            <td>${items(r, true)}</td>
+            <td style="min-width:200px;">${escapeHtml(r.reason || '-')}</td>
+            <td style="white-space:nowrap;">
+                <button class="btn btn-primary btn-sm" onclick="openSyncModal(${r.sync_id}, 'process')">Proses Lagi</button>
+                <button class="btn btn-danger btn-sm" onclick="openSyncModal(${r.sync_id}, 'reject')">Tolak</button>
+            </td>
+        </tr>`).join('') || '<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:30px;">Tidak ada transaksi yang perlu diperiksa.</td></tr>';
+
+    document.getElementById('syncHistoryCard').hidden = res.history.length === 0;
+    document.querySelector('#syncHistoryTable tbody').innerHTML = res.history.map(r => `
+        <tr>
+            ${common(r)}
+            <td>${items(r, false)}</td>
+            <td style="min-width:200px;">
+                <span class="badge ${r.status === 'applied' ? 'badge-success' : 'badge-danger'}">${r.status === 'applied' ? 'Dicatat' : 'Ditolak'}</span>
+                ${muted(`${r.reviewed_by}, ${r.reviewed_at.slice(0, 16)}`)}${r.review_note ? muted(r.review_note) : ''}
+            </td>
+        </tr>`).join('');
+}
+
+function openSyncModal(id, action) {
+    const r = syncPending.find(x => x.sync_id === id);
+    if (!r) return;
+    syncDecision = { id, action };
+    const process = action === 'process';
+    document.getElementById('syncModalTitle').textContent = process ? 'Proses Lagi Transaksi' : 'Tolak Transaksi';
+    document.getElementById('syncModalInfo').textContent = process
+        ? 'Transaksi dicatat atas nama pencatat aslinya dan stok langsung disesuaikan. Kalau stok kurang, catat dulu barang masuknya atau lakukan stock opname.'
+        : 'Transaksi tidak dicatat dan stok tidak berubah. Kalau barangnya sudah telanjur keluar atau masuk, cocokkan stoknya lewat Stock Opname.';
+    document.getElementById('syncProcessFields').hidden = !process;
+    document.getElementById('syncNoteGroup').hidden = process;
+    document.getElementById('syncNumberGroup').hidden = r.type !== 'outbound';
+    document.getElementById('syncDate').value = r.date || '';
+    document.getElementById('syncNumber').value = r.type === 'outbound' ? r.number || '' : '';
+    const note = document.getElementById('syncNote');
+    note.value = '';
+    note.required = !process;
+    const btn = document.getElementById('btnSyncSubmit');
+    btn.className = `btn ${process ? 'btn-primary' : 'btn-danger'}`;
+    btn.textContent = process ? 'Proses Lagi' : 'Tolak Transaksi';
+    openModal('syncModal');
+}
+
+async function handleSyncSubmit(e) {
+    e.preventDefault();
+    const btn = document.getElementById('btnSyncSubmit');
+    if (btn.disabled || !syncDecision) return;
+    const { id, action } = syncDecision;
+    btn.disabled = true;
+    const res = await API.post(`/sync/review/${id}/${action}`, action === 'process'
+        ? { date: document.getElementById('syncDate').value, delivery_number: document.getElementById('syncNumber').value }
+        : { note: document.getElementById('syncNote').value });
+    btn.disabled = false;
+    showToast(res.message, res.success ? 'success' : 'error');
+    if (res.success) closeModal('syncModal');
+    loadSyncReview(); // alasan dan stok bisa sudah berubah
+}
+
 let modulesList = [];
 let pendingModuleKey = null;
 
@@ -2454,7 +2671,7 @@ async function openItemPopup(code) {
         ['Stok', `<strong>${p.quantity}</strong> ${escapeHtml(p.unit || 'pcs')}`],
         ['Status', p.is_deleted ? '<span class="badge badge-danger">Sudah dihapus</span>' : getStatusBadge(escapeHtml(p.status))],
         ['Kategori', escapeHtml(p.category_name || '-')],
-        ['Lokasi', escapeHtml(p.location_name || '-')],
+        ['Lokasi', stockPlacesHtml(p)],
         ['Supplier', escapeHtml(p.supplier_name || '-')],
         ['Spesifikasi', escapeHtml(p.specification || '-')]
     ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');

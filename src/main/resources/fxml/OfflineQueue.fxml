@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import com.inventory.util.IconView?>
+<?import com.inventory.view.Banner?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox spacing="16.0" styleClass="page" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.inventory.controller.OfflineQueueController">
+    <HBox alignment="CENTER_LEFT" spacing="16.0">
+        <Label styleClass="field-label" wrapText="true" HBox.hgrow="ALWAYS" maxWidth="Infinity" text="Transaksi yang dicatat saat server terputus. Dikirim otomatis begitu tersambung lagi." />
+        <Button fx:id="btnSend" minWidth="-Infinity" onAction="#handleSend" styleClass="btn-primary" text="Kirim Sekarang">
+            <graphic><IconView name="refresh-cw" size="16" color="#ffffff" /></graphic>
+        </Button>
+    </HBox>
+    <Banner fx:id="banner" />
+    <TableView fx:id="table" styleClass="multi-line" VBox.vgrow="ALWAYS">
+        <columns>
+            <TableColumn fx:id="colTime" minWidth="125.0" prefWidth="125.0" maxWidth="160.0" text="Dicatat" />
+            <TableColumn fx:id="colType" minWidth="130.0" prefWidth="150.0" text="Transaksi" />
+            <TableColumn fx:id="colItems" minWidth="180.0" prefWidth="210.0" text="Barang" />
+            <TableColumn fx:id="colStatus" minWidth="200.0" prefWidth="230.0" text="Status" />
+            <TableColumn fx:id="colAction" minWidth="112.0" prefWidth="112.0" maxWidth="112.0" text="Aksi" />
+        </columns>
+    </TableView>
+</VBox>

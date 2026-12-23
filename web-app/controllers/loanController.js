@@ -1,5 +1,7 @@
 const { getPool, isDbConnected } = require('../config/database');
-const { todayWIB, isValidDate, parseCount, syncStatus, LOANABLE_STATUSES } = require('../utils/rules');
+const { todayWIB, isValidDate, parseCount, LOANABLE_STATUSES } = require('../utils/rules');
+const { lockStock, mockStock } = require('../utils/stock');
+const { _mockLocations } = require('./locationController');
 const { _mockAssets } = require('./assetController');
 
 let mockLoans = [
@@ -53,6 +55,11 @@ async function getAll(req, res) {
     }
 }
 
+/** Pinjaman diambil dari satu lokasi: lokasi utama bila cukup, kalau tidak lokasi lain yang cukup. */
+function loanPlace(stock, assetId, qty) {
+    return [stock.home(assetId), ...stock.qty.get(assetId).keys()].find(id => stock.at(assetId, id) >= qty);
+}
+
 async function create(req, res) {
     const { pic_name, division, asset_id, location_destination, loan_date, return_date_estimate, purpose, quantity } = req.body;
 
@@ -82,31 +89,33 @@ async function create(req, res) {
                 await conn.beginTransaction();
 
                 // 1. Check asset availability & current stock
-                const [assets] = await conn.query('SELECT * FROM assets WHERE asset_id = ? AND is_deleted = 0 FOR UPDATE', [asset_id]);
-                if (assets.length === 0) {
+                const stock = await lockStock(conn, [Number(asset_id)]);
+                const asset = stock.assets.get(Number(asset_id));
+                if (!asset) {
                     await conn.rollback();
                     return res.status(404).json({ success: false, message: 'Aset tidak ditemukan!' });
                 }
 
-                const asset = assets[0];
                 if (!LOANABLE_STATUSES.includes(asset.status)) {
                     await conn.rollback();
                     return res.status(400).json({ success: false, message: `Aset berstatus "${asset.status}" tidak bisa dipinjam!` });
                 }
-                if (asset.quantity < qty) {
+                const place = loanPlace(stock, asset.asset_id, qty);
+                if (!place) {
                     await conn.rollback();
-                    return res.status(400).json({ success: false, message: `Stok aset tidak mencukupi! Tersedia: ${asset.quantity}` });
+                    return res.status(400).json({ success: false, message: `Stok aset tidak mencukupi di satu lokasi! ${stock.describe(asset.asset_id, stock.home(asset.asset_id))}.` });
                 }
 
                 // 2. Insert Loan
                 const insertLoanSql = `
-                    INSERT INTO loans (pic_name, division, asset_id, location_destination, loan_date, return_date_estimate, purpose, status, quantity)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, 'Dipinjam', ?)
+                    INSERT INTO loans (pic_name, division, asset_id, location_id, location_destination, loan_date, return_date_estimate, purpose, status, quantity)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Dipinjam', ?)
                 `;
                 const [loanResult] = await conn.query(insertLoanSql, [
                     pic_name,
                     division,
                     asset_id,
+                    place,
                     location_destination || '',
                     loan_date,
                     return_date_estimate || null,
@@ -115,9 +124,8 @@ async function create(req, res) {
                 ]);
 
                 // 3. Deduct Asset Quantity & Update Status if needed
-                const newQty = asset.quantity - qty;
-                const newStatus = syncStatus(asset.status, newQty, { byLoan: true });
-                await conn.query('UPDATE assets SET quantity = ?, status = ? WHERE asset_id = ?', [newQty, newStatus, asset_id]);
+                stock.add(asset.asset_id, place, -qty);
+                await stock.save(conn, { byLoan: true });
 
                 await conn.commit();
                 return res.json({ success: true, message: 'Peminjaman berhasil dicatat!', id: loanResult.insertId });
@@ -136,14 +144,18 @@ async function create(req, res) {
             if (!LOANABLE_STATUSES.includes(asset.status)) {
                 return res.status(400).json({ success: false, message: `Aset berstatus "${asset.status}" tidak bisa dipinjam!` });
             }
-            asset.quantity -= qty;
-            asset.status = syncStatus(asset.status, asset.quantity, { byLoan: true });
+            const stock = mockStock(_mockAssets, _mockLocations);
+            const place = loanPlace(stock, asset.asset_id, qty);
+            if (!place) return res.status(400).json({ success: false, message: 'Stok aset tidak mencukupi di satu lokasi!' });
+            stock.add(asset.asset_id, place, -qty);
+            await stock.save(null, { byLoan: true });
 
             const newLoan = {
                 loan_id: Date.now(),
                 pic_name,
                 division,
                 asset_id: parseInt(asset_id, 10),
+                location_id: place,
                 asset_name: asset.name,
                 barcode_code: asset.barcode_code,
                 location_destination: location_destination || '',
@@ -190,10 +202,9 @@ async function returnLoan(req, res) {
                 await conn.query('UPDATE loans SET status = ?, actual_return_date = ? WHERE loan_id = ?', ['Kembali', today, id]);
 
                 // 2. Pulihkan stok; status kondisi (mis. Rusak) tidak ditimpa
-                const [[asset]] = await conn.query('SELECT quantity, status FROM assets WHERE asset_id = ? FOR UPDATE', [loan.asset_id]);
-                const restoredQty = asset.quantity + loan.quantity;
-                await conn.query('UPDATE assets SET quantity = ?, status = ? WHERE asset_id = ?',
-                    [restoredQty, syncStatus(asset.status, restoredQty), loan.asset_id]);
+                const stock = await lockStock(conn, [loan.asset_id], { withDeleted: true });
+                stock.add(loan.asset_id, stock.active(loan.location_id || stock.home(loan.asset_id)), loan.quantity);
+                await stock.save(conn);
 
                 await conn.commit();
                 return res.json({ success: true, message: 'Barang berhasil dikembalikan dan stok telah dipulihkan!' });
@@ -212,8 +223,9 @@ async function returnLoan(req, res) {
 
             const asset = _mockAssets.find(a => a.asset_id == loan.asset_id);
             if (asset) {
-                asset.quantity += loan.quantity;
-                asset.status = syncStatus(asset.status, asset.quantity);
+                const stock = mockStock(_mockAssets, _mockLocations);
+                stock.add(asset.asset_id, loan.location_id || stock.home(asset.asset_id), loan.quantity);
+                await stock.save(null);
             }
             return res.json({ success: true, message: 'Barang berhasil dikembalikan (Demo)!' });
         }

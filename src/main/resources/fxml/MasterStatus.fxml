@@ -10,39 +10,38 @@
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.layout.HBox?>
 
-<VBox prefHeight="700.0" prefWidth="900.0" spacing="20.0" style="-fx-background-color: #ecf0f1;" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.inventory.controller.MasterStatusController">
+<VBox spacing="20.0" styleClass="page" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.inventory.controller.MasterStatusController">
     <padding>
         <Insets bottom="20.0" left="20.0" right="20.0" top="20.0" />
     </padding>
 
-    <Label style="-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #2c3e50;" text="Manajemen Status Asset" />
 
-    <VBox spacing="20.0" style="-fx-background-color: white; -fx-padding: 25; -fx-border-color: #e0e0e0; -fx-border-radius: 5; -fx-background-radius: 5;">
-        <Label style="-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #5d87ff;" text="Form Data Status" />
+    <VBox spacing="20.0" styleClass="card">
+        <Label styleClass="section-title" text="Form Data Status" />
         
         <HBox spacing="30.0">
             <VBox spacing="8.0" prefWidth="350.0">
-                <Label style="-fx-text-fill: #7f8c8d;" text="Nama Status" />
+                <Label styleClass="field-label" text="Nama Status" />
                 <TextField fx:id="txtName" prefHeight="35.0" promptText="e.g. Idle, Dipinjam, Dijual" />
             </VBox>
             <VBox spacing="8.0" prefWidth="450.0">
-                <Label style="-fx-text-fill: #7f8c8d;" text="Deskripsi Singkat" />
+                <Label styleClass="field-label" text="Deskripsi Singkat" />
                 <TextArea fx:id="txtDescription" prefHeight="70.0" promptText="Keterangan mengenai status ini" wrapText="true" />
             </VBox>
         </HBox>
 
         <HBox alignment="CENTER_RIGHT" spacing="15.0">
-            <Button fx:id="btnSave" onAction="#handleSave" prefHeight="35.0" prefWidth="110.0" style="-fx-background-color: #5d87ff; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Simpan" />
-            <Button fx:id="btnUpdate" disable="true" onAction="#handleUpdate" prefHeight="35.0" prefWidth="110.0" style="-fx-background-color: #f39c12; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Ubah" />
-            <Button fx:id="btnDelete" disable="true" onAction="#handleDelete" prefHeight="35.0" prefWidth="110.0" style="-fx-background-color: #e74c3c; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Hapus" />
-            <Button onAction="#handleClear" prefHeight="35.0" prefWidth="110.0" style="-fx-background-color: #8c98a4; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Batal" />
+            <Button fx:id="btnSave" onAction="#handleSave" prefHeight="35.0" prefWidth="110.0" styleClass="btn-primary" text="Simpan" />
+            <Button fx:id="btnUpdate" disable="true" onAction="#handleUpdate" prefHeight="35.0" prefWidth="110.0" styleClass="btn-secondary" text="Ubah" />
+            <Button fx:id="btnDelete" disable="true" onAction="#handleDelete" prefHeight="35.0" prefWidth="110.0" styleClass="btn-danger" text="Hapus" />
+            <Button onAction="#handleClear" prefHeight="35.0" prefWidth="110.0" styleClass="btn-secondary" text="Batal" />
         </HBox>
     </VBox>
 
-    <VBox VBox.vgrow="ALWAYS" style="-fx-background-color: white; -fx-padding: 15; -fx-border-color: #e0e0e0; -fx-border-radius: 5; -fx-background-radius: 5;">
+    <VBox VBox.vgrow="ALWAYS" styleClass="card">
         <TableView fx:id="tableStatus" VBox.vgrow="ALWAYS">
             <columns>
-                <TableColumn fx:id="colId" prefWidth="100.0" text="ID Status" />
+                <TableColumn fx:id="colId" minWidth="60.0" prefWidth="60.0" maxWidth="80.0" text="ID" />
                 <TableColumn fx:id="colName" prefWidth="300.0" text="Nama Status" />
                 <TableColumn fx:id="colDescription" prefWidth="450.0" text="Deskripsi" />
             </columns>

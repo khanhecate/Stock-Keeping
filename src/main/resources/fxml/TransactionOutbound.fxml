@@ -1,69 +1,93 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<?import javafx.geometry.Insets?>
+<?import com.inventory.util.IconView?>
+<?import com.inventory.view.*?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 
-<VBox prefHeight="700.0" prefWidth="1000.0" spacing="20.0" style="-fx-background-color: #ecf0f1;" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.inventory.controller.TransactionOutboundController">
-    <padding><Insets bottom="20.0" left="20.0" right="20.0" top="20.0" /></padding>
+<StackPane styleClass="page" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.inventory.controller.TransactionOutboundController">
 
-    <Label style="-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #2c3e50;" text="Data Barang Keluar (Mutasi / Pemindahan Stok)" />
-
-    <VBox spacing="20.0" style="-fx-background-color: white; -fx-padding: 25; -fx-border-color: #e0e0e0; -fx-border-radius: 5; -fx-background-radius: 5;">
-        <Label style="-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #5d87ff;" text="Form Data Keluar" />
-        
-        <GridPane hgap="30.0" vgap="15.0">
-            <columnConstraints>
-                <ColumnConstraints percentWidth="50.0" />
-                <ColumnConstraints percentWidth="50.0" />
-            </columnConstraints>
-            <children>
-                <VBox spacing="8.0" GridPane.columnIndex="0" GridPane.rowIndex="0">
-                    <Label text="Barang Terpilih" style="-fx-text-fill: #7f8c8d;" />
-                    <TextField fx:id="txtSelectedAsset" prefHeight="35.0" promptText="Pilih barang dari tabel di bawah" disable="true" style="-fx-font-weight: bold; -fx-text-fill: #2c3e50;" />
-                </VBox>
-                <VBox spacing="8.0" GridPane.columnIndex="1" GridPane.rowIndex="0">
-                    <Label text="Lokasi Tujuan" style="-fx-text-fill: #7f8c8d;" />
-                    <ComboBox fx:id="cbLocation" prefHeight="35.0" prefWidth="Infinity" promptText="Pilih Lokasi Tujuan" />
-                </VBox>
-
-                <VBox spacing="8.0" GridPane.columnIndex="0" GridPane.rowIndex="1">
-                    <Label text="Jumlah (Qty)" style="-fx-text-fill: #7f8c8d;" />
-                    <TextField fx:id="txtQty" prefHeight="35.0" promptText="Masukkan jumlah keluar" />
-                </VBox>
-                <VBox spacing="8.0" GridPane.columnIndex="1" GridPane.rowIndex="1">
-                    <Label text="Tanggal Keluar" style="-fx-text-fill: #7f8c8d;" />
-                    <DatePicker fx:id="dpOutboundDate" prefHeight="35.0" prefWidth="Infinity" />
-                </VBox>
-                
-                <VBox spacing="8.0" GridPane.columnIndex="0" GridPane.columnSpan="2" GridPane.rowIndex="2">
-                    <Label text="Keterangan / Tujuan" style="-fx-text-fill: #7f8c8d;" />
-                    <TextField fx:id="txtPurpose" prefHeight="35.0" promptText="Contoh: Dipindahkan ke Cabang B" />
-                </VBox>
-            </children>
-        </GridPane>
-
-        <HBox alignment="CENTER_RIGHT" spacing="15.0">
-            <Button onAction="#handleClear" prefHeight="35.0" prefWidth="110.0" style="-fx-background-color: #8c98a4; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Batal" />
-            <Button fx:id="btnSave" disable="true" onAction="#handleSave" prefHeight="35.0" prefWidth="150.0" style="-fx-background-color: #5d87ff; -fx-text-fill: white; -fx-font-weight: bold; -fx-cursor: hand;" text="Proses Barang Keluar" />
-        </HBox>
-    </VBox>
-
-    <VBox VBox.vgrow="ALWAYS" style="-fx-background-color: white; -fx-padding: 15; -fx-border-color: #e0e0e0; -fx-border-radius: 5;" spacing="10.0">
+    <!-- RIWAYAT -->
+    <VBox fx:id="paneList" spacing="16.0">
         <HBox alignment="CENTER_LEFT" spacing="10.0">
-            <Label style="-fx-font-weight: bold; -fx-text-fill: #7f8c8d;" text="Pilih Barang dari Master:" />
+            <TextField fx:id="txtFilter" prefWidth="320.0" promptText="Cari barang, pelanggan, atau surat jalan" accessibleText="Cari riwayat" />
+            <Button onAction="#reload" styleClass="btn-secondary" text="Muat Ulang">
+                <graphic><IconView name="refresh-cw" size="16" color="#334155" /></graphic>
+            </Button>
             <Region HBox.hgrow="ALWAYS" />
-            <TextField fx:id="txtSearch" prefHeight="30.0" prefWidth="300.0" promptText="Cari nama atau barcode..." style="-fx-background-radius: 15;" />
+            <Button onAction="#openForm" styleClass="btn-primary" text="Catat Barang Keluar">
+                <graphic><IconView name="plus" size="16" color="#ffffff" /></graphic>
+            </Button>
         </HBox>
-
-        <TableView fx:id="tableAsset" VBox.vgrow="ALWAYS">
+        <Banner fx:id="listBanner" />
+        <Label fx:id="lblStale" styleClass="stale-note" wrapText="true" />
+        <TableView fx:id="table" styleClass="multi-line" VBox.vgrow="ALWAYS">
             <columns>
-                <TableColumn fx:id="colBarcode" prefWidth="120.0" text="Barcode" />
-                <TableColumn fx:id="colName" prefWidth="250.0" text="Nama Barang" />
-                <TableColumn fx:id="colCategory" prefWidth="150.0" text="Kategori" />
-                <TableColumn fx:id="colQty" prefWidth="80.0" text="Stok" />
-                <TableColumn fx:id="colStatus" prefWidth="120.0" text="Status" />
+                <TableColumn fx:id="colDate" minWidth="100.0" prefWidth="105.0" maxWidth="130.0" text="Tanggal" />
+                <TableColumn fx:id="colNumber" minWidth="110.0" prefWidth="130.0" text="No. Surat Jalan" />
+                <TableColumn fx:id="colParty" minWidth="150.0" prefWidth="210.0" text="Kepada" />
+                <TableColumn fx:id="colItems" minWidth="200.0" prefWidth="270.0" text="Barang" />
+                <TableColumn fx:id="colAction" minWidth="92.0" prefWidth="92.0" maxWidth="92.0" text="Aksi" />
             </columns>
         </TableView>
-        <Label style="-fx-font-size: 12px; -fx-text-fill: #e74c3c; -fx-font-weight: bold;" text="*Klik baris tabel untuk memilih barang yang akan dikeluarkan." />
     </VBox>
-</VBox>
+
+    <!-- FORMULIR -->
+    <VBox fx:id="paneForm" spacing="16.0" visible="false" managed="false">
+        <Label styleClass="form-title" text="Catat Barang Keluar" />
+        <Banner fx:id="formBanner" />
+        <ScrollPane fx:id="formScroll" fitToWidth="true" hbarPolicy="NEVER" styleClass="plain-scroll" VBox.vgrow="ALWAYS">
+            <VBox fx:id="formBody" spacing="16.0">
+                <fx:define><ToggleGroup fx:id="sendTo" /></fx:define>
+                <GridPane hgap="20.0" vgap="14.0" styleClass="card">
+                    <columnConstraints>
+                        <ColumnConstraints percentWidth="50.0" />
+                        <ColumnConstraints percentWidth="50.0" />
+                    </columnConstraints>
+                    <VBox spacing="6.0">
+                        <Label styleClass="field-label" text="Tanggal Keluar" />
+                        <DatePicker fx:id="dpDate" accessibleText="Tanggal" maxWidth="Infinity" />
+                        <Label fx:id="errDate" styleClass="field-error" visible="false" managed="false" wrapText="true" />
+                    </VBox>
+                    <VBox spacing="6.0" GridPane.columnIndex="1">
+                        <Label styleClass="field-label" text="Nomor Surat Jalan (opsional)" />
+                        <TextField fx:id="txtNumber" accessibleText="Nomor surat jalan" promptText="Contoh: SJ-2026-041" />
+                    </VBox>
+                    <VBox spacing="6.0" GridPane.rowIndex="1">
+                        <Label styleClass="field-label" text="Dikirim Dari" />
+                        <ComboBox fx:id="cbOrigin" accessibleText="Dikirim dari" maxWidth="Infinity" promptText="Pilih lokasi" />
+                        <Label fx:id="errOrigin" styleClass="field-error" visible="false" managed="false" wrapText="true" />
+                        <Label fx:id="lblOriginAddress" styleClass="field-hint" wrapText="true" minHeight="-Infinity" />
+                    </VBox>
+                    <VBox spacing="6.0" GridPane.rowIndex="1" GridPane.columnIndex="1">
+                        <HBox spacing="14.0" alignment="CENTER_LEFT">
+                            <Label styleClass="field-label" text="Kepada" />
+                            <RadioButton fx:id="rbCustomer" text="Pelanggan" toggleGroup="$sendTo" selected="true" />
+                            <RadioButton fx:id="rbLocation" text="Gudang sendiri" toggleGroup="$sendTo" />
+                        </HBox>
+                        <VBox fx:id="boxCustomer" spacing="6.0">
+                            <SuggestField fx:id="txtCustomer" promptText="Nama pelanggan" accessibleText="Nama pelanggan" />
+                            <Label fx:id="errCustomer" styleClass="field-error" visible="false" managed="false" wrapText="true" />
+                        </VBox>
+                        <VBox fx:id="boxLocation" spacing="6.0" visible="false" managed="false">
+                            <ComboBox fx:id="cbLocation" maxWidth="Infinity" promptText="Pilih gudang tujuan" accessibleText="Gudang tujuan" />
+                            <Label styleClass="field-hint" text="Stok berpindah ke gudang ini, totalnya tetap." wrapText="true" minHeight="-Infinity" />
+                            <Label fx:id="errLocation" styleClass="field-error" visible="false" managed="false" wrapText="true" />
+                        </VBox>
+                    </VBox>
+                    <VBox spacing="6.0" GridPane.rowIndex="2" GridPane.columnSpan="2">
+                        <Label styleClass="field-label" text="Alamat Tujuan" />
+                        <SuggestField fx:id="txtDestination" accessibleText="Alamat tujuan" promptText="Tampil di surat jalan" />
+                    </VBox>
+                </GridPane>
+                <VBox spacing="14.0" styleClass="card">
+                    <Label styleClass="section-title" text="Barang" />
+                    <ItemRows fx:id="itemRows" />
+                </VBox>
+            </VBox>
+        </ScrollPane>
+        <HBox alignment="CENTER_RIGHT" spacing="10.0">
+            <Button fx:id="btnCancel" onAction="#closeForm" styleClass="btn-secondary" text="Batal" />
+            <Button fx:id="btnSave" onAction="#handleSave" styleClass="btn-primary" text="Simpan Barang Keluar" />
+        </HBox>
+    </VBox>
+</StackPane>

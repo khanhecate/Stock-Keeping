@@ -1,163 +1,102 @@
 package com.inventory.controller;
 
-import com.inventory.dao.AssetDAO;
-import com.inventory.dao.InboundDAO;
-import com.inventory.dao.SupplierDAO;
-import com.inventory.model.Asset;
-import com.inventory.model.Inbound;
-import com.inventory.model.Supplier;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.inventory.offline.Sync;
 import com.inventory.util.Session;
-import java.time.LocalDate;
+import com.inventory.util.Stock;
+import com.inventory.util.Ui;
+import java.util.LinkedHashMap;
 import java.util.List;
-import javafx.collections.FXCollections;
+import java.util.Map;
 import javafx.fxml.FXML;
-import javafx.scene.control.*;
-import javafx.scene.control.cell.PropertyValueFactory;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TextField;
 
-/** Barang masuk: mencatat penerimaan barang dari supplier dan menambah stok aset. */
-public class TransactionInboundController {
+/** Barang masuk: penerimaan dari supplier, bisa berisi banyak barang. */
+public class TransactionInboundController extends TransactionPage {
 
-    @FXML private TextField txtSelectedAsset, txtQty, txtDoc, txtNotes, txtSearch;
-    @FXML private ComboBox<Supplier> cbSupplier;
-    @FXML private DatePicker dpInboundDate;
-    @FXML private Button btnSave;
+    @FXML private DatePicker dpDate;
+    @FXML private TextField txtDoc;
+    @FXML private ComboBox<Choice> cbSupplier, cbPlace;
+    @FXML private Label errDate, errPlace;
+    @FXML private TableColumn<Transaction, Transaction> colBy;
 
-    @FXML private TableView<Asset> tableAsset;
-    @FXML private TableColumn<Asset, String> colBarcode, colName, colCategory, colStatus;
-    @FXML private TableColumn<Asset, Integer> colQty;
-
-    @FXML private TableView<Inbound> tableHistory;
-    @FXML private TableColumn<Inbound, String> hBarcode, hName, hSupplier, hDate, hDoc, hBy;
-    @FXML private TableColumn<Inbound, Integer> hQty;
-
-    private final AssetDAO assetDao = new AssetDAO();
-    private final SupplierDAO supplierDao = new SupplierDAO();
-    private final InboundDAO inboundDao = new InboundDAO();
-
-    private Asset selectedAsset = null;
+    private Integer usualPlace;
 
     @FXML
     public void initialize() {
-        tableAsset.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-        tableHistory.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-
-        colBarcode.setCellValueFactory(new PropertyValueFactory<>("barcodeCode"));
-        colName.setCellValueFactory(new PropertyValueFactory<>("name"));
-        colCategory.setCellValueFactory(new PropertyValueFactory<>("categoryName"));
-        colQty.setCellValueFactory(new PropertyValueFactory<>("quantity"));
-        colStatus.setCellValueFactory(new PropertyValueFactory<>("status"));
-
-        hBarcode.setCellValueFactory(new PropertyValueFactory<>("barcodeCode"));
-        hName.setCellValueFactory(new PropertyValueFactory<>("assetName"));
-        hQty.setCellValueFactory(new PropertyValueFactory<>("quantity"));
-        hSupplier.setCellValueFactory(new PropertyValueFactory<>("supplierName"));
-        hDate.setCellValueFactory(new PropertyValueFactory<>("inboundDate"));
-        hDoc.setCellValueFactory(new PropertyValueFactory<>("docNumber"));
-        hBy.setCellValueFactory(new PropertyValueFactory<>("receivedBy"));
-
-        loadSuppliers();
-        loadAssets("");
-        loadHistory();
-        dpInboundDate.setValue(LocalDate.now());
-
-        tableAsset.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
-            if (newVal != null) {
-                selectedAsset = newVal;
-                txtSelectedAsset.setText(newVal.getBarcodeCode() + " - " + newVal.getName() + " (stok: " + newVal.getQuantity() + ")");
-                btnSave.setDisable(false);
-            }
+        Ui.setupDate(dpDate, d -> !d.isAfter(Ui.today()));
+        dpDate.valueProperty().addListener((o, a, b) -> Ui.fieldError(dpDate, errDate, null));
+        cbPlace.valueProperty().addListener((o, a, b) -> {
+            Ui.fieldError(cbPlace, errPlace, null);
+            itemRows.setPlace(b == null ? null : b.id(), b == null ? null : b.name());
         });
-
-        txtSearch.textProperty().addListener((obs, oldVal, newVal) -> loadAssets(newVal));
+        column(colDate, t -> dateCell(t, "inbound_date"));
+        column(colNumber, t -> line(t.text("doc_number"), "cell-main"));
+        column(colParty, t -> lines(t.text("supplier_name"), t.text("location_name").isBlank() ? "" : "Disimpan di " + t.text("location_name")));
+        column(colBy, t -> line(t.text("received_by"), "cell-main"));
+        column(colAction, this::actions);
+        setup();
     }
 
-    private void loadSuppliers() {
-        List<Supplier> suppliers = supplierDao.getAll();
-        cbSupplier.setItems(FXCollections.observableArrayList(suppliers));
-        cbSupplier.setCellFactory(lv -> new ListCell<Supplier>() {
-            @Override protected void updateItem(Supplier item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty || item == null ? "" : item.getName());
-            }
-        });
-        cbSupplier.setButtonCell(new ListCell<Supplier>() {
-            @Override protected void updateItem(Supplier item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty || item == null ? "" : item.getName());
-            }
-        });
+    @Override protected String type() { return "inbound"; }
+    @Override protected String endpoint() { return "/inbounds"; }
+    @Override protected String noun() { return "barang masuk"; }
+    @Override protected String idKey() { return "inbound_id"; }
+    @Override protected String noteKey() { return "notes"; }
+
+    @Override protected String groupKey(JsonNode r) {
+        return r.path("batch_id").isNumber() ? "b" + r.path("batch_id").asLong() : "i" + r.path("inbound_id").asLong();
     }
 
-    private void loadAssets(String keyword) {
-        tableAsset.getItems().setAll(assetDao.search(keyword == null ? "" : keyword));
+    @Override protected String searchText(Transaction t) {
+        return t.text("doc_number") + " " + t.text("supplier_name") + " " + t.text("location_name") + " " + t.text("received_by") + " " + Ui.longDate(t.text("inbound_date"));
     }
 
-    private void loadHistory() {
-        tableHistory.getItems().setAll(inboundDao.getAll());
+    @Override protected List<String> choicePaths() { return List.of("/assets", "/suppliers", "/locations"); }
+
+    @Override protected void fillChoices(Sync.Snapshot data) {
+        cbSupplier.getItems().setAll(Choice.list(data.get("/suppliers"), "supplier_id", "Tanpa supplier"));
+        cbPlace.getItems().setAll(Choice.list(data.get("/locations"), "location_id", null));
+        usualPlace = Stock.busiest(data.get("/assets"), data.get("/locations"));
     }
 
-    @FXML
-    private void handleSave() {
-        String error = validate();
-        if (error != null) {
-            new Alert(Alert.AlertType.WARNING, "Silakan lengkapi data:\n" + error).showAndWait();
-            return;
-        }
-
-        Inbound in = new Inbound();
-        in.setAssetId(selectedAsset.getId());
-        Supplier supplier = cbSupplier.getValue();
-        in.setSupplierId(supplier == null ? null : supplier.getId());
-        in.setQuantity(Integer.parseInt(txtQty.getText().trim()));
-        in.setInboundDate(dpInboundDate.getValue().toString());
-        in.setDocNumber(txtDoc.getText());
-        in.setNotes(txtNotes.getText());
-        in.setReceivedBy(Session.getUser() != null ? Session.getUser().getName() : null);
-
-        if (inboundDao.insert(in)) {
-            new Alert(Alert.AlertType.INFORMATION, "Penerimaan barang berhasil dicatat! Stok bertambah " + in.getQuantity() + ".").showAndWait();
-            handleClear();
-            loadHistory();
-        } else {
-            new Alert(Alert.AlertType.ERROR, "Gagal mencatat Barang Masuk.").showAndWait();
-        }
+    @Override protected Map<String, Object> displayHead() {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("inbound_date", dpDate.getValue().toString());
+        d.put("doc_number", trimmed(txtDoc));
+        d.put("supplier_name", cbSupplier.getValue() == null || cbSupplier.getValue().id() == null ? "" : cbSupplier.getValue().name());
+        d.put("location_name", cbPlace.getValue().name());
+        d.put("received_by", Session.getUser() == null ? "" : Session.getUser().getName());
+        return d;
     }
 
-    @FXML
-    private void handleClear() {
-        selectedAsset = null;
-        txtSelectedAsset.clear();
-        txtQty.clear();
+    @Override protected void clearFields() {
+        dpDate.setValue(Ui.today());
         txtDoc.clear();
-        txtNotes.clear();
-        txtSearch.clear();
-        cbSupplier.getSelectionModel().clearSelection();
-        dpInboundDate.setValue(LocalDate.now());
-        btnSave.setDisable(true);
-        tableAsset.getSelectionModel().clearSelection();
-        loadAssets("");
+        cbSupplier.getSelectionModel().selectFirst();
+        Choice.select(cbPlace, usualPlace);
+        Ui.fieldError(dpDate, errDate, null);
+        Ui.fieldError(cbPlace, errPlace, null);
     }
 
-    /** Aturan sama dengan versi Web. Mengembalikan teks kesalahan, atau null jika valid. */
-    private String validate() {
-        StringBuilder err = new StringBuilder();
-        if (selectedAsset == null) err.append("- Pilih barang dari tabel\n");
-        if (dpInboundDate.getValue() == null) {
-            err.append("- Isi Tanggal Penerimaan\n");
-        } else if (dpInboundDate.getValue().isAfter(LocalDate.now())) {
-            err.append("- Tanggal penerimaan tidak boleh di masa depan\n");
-        }
+    @Override protected boolean validateFields() {
+        String error = dpDate.getValue() == null ? "Isi tanggal terima, contoh 23/12/2026."
+                : dpDate.getValue().isAfter(Ui.today()) ? "Tanggal terima tidak boleh di masa depan." : null;
+        Ui.fieldError(dpDate, errDate, error);
+        Ui.fieldError(cbPlace, errPlace, cbPlace.getValue() == null ? "Pilih tempat menyimpannya." : null);
+        return error == null && cbPlace.getValue() != null;
+    }
 
-        String qtyText = txtQty.getText() == null ? "" : txtQty.getText().trim();
-        if (qtyText.isEmpty()) {
-            err.append("- Isi Jumlah (Qty)\n");
-        } else {
-            try {
-                if (Integer.parseInt(qtyText) < 1) err.append("- Jumlah (Qty) minimal 1\n");
-            } catch (NumberFormatException e) {
-                err.append("- Jumlah (Qty) harus berupa bilangan bulat\n");
-            }
-        }
-        return err.length() == 0 ? null : err.toString();
+    @Override protected Map<String, Object> payload() {
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("inbound_date", dpDate.getValue().toString());
+        p.put("doc_number", trimmed(txtDoc));
+        p.put("supplier_id", cbSupplier.getValue() == null ? null : cbSupplier.getValue().id());
+        p.put("location_id", cbPlace.getValue().id());
+        return p;
     }
 }

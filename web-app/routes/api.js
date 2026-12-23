@@ -24,6 +24,7 @@ const accessController = require('../controllers/accessController');
 const moduleController = require('../controllers/moduleController');
 const itemController = require('../controllers/itemController');
 const settingsController = require('../controllers/settingsController');
+const syncController = require('../controllers/syncController');
 
 /* ==========================================================================
    Rute publik (tanpa login)
@@ -103,6 +104,13 @@ router.get('/outbounds', requireAny('sub_outbound'), outboundController.getAll);
 router.get('/outbounds/destinations', requireAny('sub_outbound'), outboundController.getDestinations);
 router.post('/outbounds', requireAny('sub_outbound'), outboundController.create);
 router.delete('/outbounds/:id', requireAny('sub_outbound'), requireAny('admin_modules'), outboundController.remove);
+
+// 9b. Transaksi dari Desktop (izin per jenis dicek di controller) dan pemeriksaannya oleh admin
+router.get('/sync/ping', syncController.requireDb, syncController.ping);
+router.post('/sync/transactions', syncController.requireDb, syncController.receive);
+router.get('/sync/review', requireAny('admin_modules'), syncController.getReview);
+router.post('/sync/review/:id/process', requireAny('admin_modules'), syncController.requireDb, syncController.process);
+router.post('/sync/review/:id/reject', requireAny('admin_modules'), syncController.requireDb, syncController.reject);
 
 // 10. Meeting Bookings (Pemesanan Ruangan)
 router.get('/bookings', requireAny('sub_booking', 'sub_report_booking'), bookingController.getAll);

@@ -1,5 +1,6 @@
 package com.inventory.controller;
 
+import com.inventory.api.ApiClient;
 import com.inventory.dao.LocationDAO;
 import com.inventory.model.Location;
 import javafx.collections.FXCollections;
@@ -99,14 +100,15 @@ public class MasterLocationController {
             Alert alert = new Alert(Alert.AlertType.CONFIRMATION, "Hapus lokasi ini?", ButtonType.YES, ButtonType.NO);
             alert.showAndWait();
             if (alert.getResult() == ButtonType.YES) {
-                if (dao.delete(selectedId)) {
-                    Alert successAlert = new Alert(Alert.AlertType.INFORMATION, "Data Lokasi berhasil dihapus!");
-                    successAlert.showAndWait();
+                // Server menolak bila lokasinya kantor atau masih menyimpan stok
+                int id = selectedId;
+                ApiClient.run(() -> {
+                    ApiClient.ping();
+                    return ApiClient.delete("/locations/" + id);
+                }, res -> {
                     handleClear();
-                } else {
-                    Alert errorAlert = new Alert(Alert.AlertType.ERROR, "Gagal menghapus data Lokasi!");
-                    errorAlert.showAndWait();
-                }
+                    new Alert(Alert.AlertType.INFORMATION, "Data Lokasi berhasil dihapus!").showAndWait();
+                }, e -> new Alert(Alert.AlertType.ERROR, e.getMessage()).showAndWait());
             }
         }
     }

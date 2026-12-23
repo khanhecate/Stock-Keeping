@@ -60,16 +60,4 @@ public class LocationDAO {
             return false;
         }
     }
-
-    // Hapus data lokasi (Soft Delete )
-    public boolean delete(int id) {
-        String sql = "UPDATE locations SET is_deleted = 1 WHERE location_id = ?";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, id);
-            return ps.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("Error Delete Location: " + e.getMessage());
-            return false;
-        }
-    }
 }

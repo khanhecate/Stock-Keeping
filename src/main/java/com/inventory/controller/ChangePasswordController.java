@@ -37,6 +37,8 @@ public class ChangePasswordController {
         } else if (next.equals(current)) {
             show("Password baru harus berbeda dari password saat ini!", false);
         } else if (userDao.changePassword(me.getUserId(), next)) {
+            com.inventory.api.ApiClient.passwordChanged(next);
+            com.inventory.offline.Login.passwordChanged(next);
             txtCurrent.clear();
             txtNew.clear();
             txtConfirm.clear();
@@ -48,7 +50,7 @@ public class ChangePasswordController {
 
     private void show(String text, boolean success) {
         lblMessage.setText(text);
-        lblMessage.setStyle("-fx-font-weight: bold; -fx-text-fill: " + (success ? "#27ae60" : "#e74c3c") + ";");
+        lblMessage.setStyle("-fx-font-weight: bold; -fx-text-fill: " + (success ? "#047857" : "#b91c1c") + ";");
         lblMessage.setVisible(true);
         lblMessage.setManaged(true);
     }

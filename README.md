@@ -26,11 +26,12 @@ Fitur yang tersedia di Web dan Desktop:
 - **Manajemen user:** lihat, tambah, ubah, dan nonaktifkan user; ubah password sendiri.
 - **Master data:** aset/barang, kategori, lokasi penyimpanan, status, supplier, ruang rapat (tambah, ubah, hapus).
 - **Barcode aset otomatis** dengan format `AST-YYYY-XXX`.
-- **Barang masuk (penerimaan)** dari supplier dengan nomor dokumen. Stok bertambah otomatis.
-- **Barang keluar** (barang habis pakai). Stok berkurang otomatis.
+- **Stok per lokasi:** tiap barang punya stok di Kantor (HO) dan di setiap gudang. Formulir pengiriman menampilkan stok di lokasi asal, dan menolak bila kurang.
+- **Barang masuk (penerimaan)** dari supplier dengan nomor dokumen. Stok bertambah di lokasi yang dipilih.
+- **Barang keluar** ke pelanggan mengurangi stok di lokasi asal. Barang keluar ke gudang sendiri memindahkan stok, totalnya tetap.
 - **Peminjaman aset** dengan pengurangan stok otomatis dan **pengembalian** yang mengembalikan stok.
 - **Booking ruang rapat** dengan pengecekan bentrok jadwal.
-- **Stock opname:** penyesuaian stok sistem terhadap stok fisik.
+- **Stock opname:** penyesuaian stok sistem terhadap stok fisik, per lokasi.
 - **Laporan** ke Excel (`.xlsx`) dan log sirkulasi (masuk, keluar, peminjaman).
 
 ## Perbandingan fitur Web vs Desktop
@@ -166,6 +167,7 @@ Kalau database lama kamu sudah ada dari versi sebelumnya, jalankan migrasi berur
 
 - `web-app/database/migrations/002_unify_access_roles.sql` (MariaDB): tabel `access_roles` dan kolom `users.access_id`, `divisi`, `level`.
 - `web-app/database/migrations/003_add_inbounds.sql`: tabel `inbounds` (Barang Masuk) dan izin `sub_inbound` untuk divisi yang sudah boleh Barang Keluar.
+- `web-app/database/migrations/014_stock_per_location.sql`: tabel `asset_stocks` (stok per lokasi) dan lokasi Kantor (HO). Dijalankan otomatis setiap server Web menyala. Stok lama masuk ke lokasi utama barangnya.
 
 ### 5. Jalankan Web
 
@@ -181,29 +183,11 @@ Buka <http://localhost:3000>. Dari komputer lain di jaringan yang sama: `http://
 
 ### 6. Jalankan Desktop
 
-Desktop membaca koneksi dari environment variable. Tanpa variabel, ia memakai `localhost:3306`, user `root`, password kosong.
-
-macOS dan Linux:
-
 ```bash
-export DB_USER=stockkeeping DB_PASSWORD='GANTI_PASSWORD_INI'
-mvn javafx:run
+mvn javafx:run              # atau: ./scripts/run-desktop.sh
 ```
 
-Windows PowerShell:
-
-```powershell
-$env:DB_USER="stockkeeping"; $env:DB_PASSWORD="GANTI_PASSWORD_INI"
-mvn javafx:run
-```
-
-Windows CMD:
-
-```cmd
-set DB_USER=stockkeeping
-set DB_PASSWORD=GANTI_PASSWORD_INI
-mvn javafx:run
-```
+Saat pertama kali dibuka, layar login meminta alamat database, nama database, username, password, dan alamat server Web. Isiannya dites dulu, lalu disimpan di komputer itu. Password hanya bisa dilihat saat diketik; setelah tersimpan cuma bisa diganti lewat **Pengaturan server** di layar login.
 
 Build pertama mengunduh dependensi dan butuh beberapa menit.
 
@@ -223,7 +207,7 @@ Password di database seed masih teks biasa. Setiap akun otomatis di-hash saat pe
 |---|---|
 | `mvn: command not found` | Maven belum ada di PATH. Buka terminal baru setelah memasangnya. |
 | `release version 17 not supported` | `mvn -v` menunjukkan JDK lama. Set `JAVA_HOME` ke JDK 17+. |
-| `Gagal Koneksi Ke Database` (Desktop) | MySQL belum jalan, atau `DB_*` salah. Cek `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`. |
+| `Gagal Koneksi Ke Database` (Desktop) | MySQL belum jalan, atau pengaturannya salah. Buka **Pengaturan server** di layar login. |
 | `Access denied for user` | User DB belum dibuat atau tidak punya hak ke `inventory_db`. |
 | Web menampilkan `Table '...access_roles' doesn't exist` | Database dibuat dari schema lama. Jalankan migrasi 002. |
 | Jendela JavaFX tidak muncul di Linux | `libgtk-3-0` belum terpasang, atau tidak ada display. |
@@ -233,15 +217,9 @@ Password di database seed masih teks biasa. Setiap akun otomatis di-hash saat pe
 
 ## Konfigurasi
 
-**Desktop** (environment variable, semuanya opsional):
+**Desktop**: diisi dari layar login dan disimpan di folder data pengguna (macOS: `~/Library/Application Support/StockKeeping`, Windows: `%APPDATA%\StockKeeping`). Password dienkripsi; kuncinya di folder yang sama, jadi jangan bagikan folder ini.
 
-| Variabel | Default |
-|---|---|
-| `DB_HOST` | `localhost` |
-| `DB_PORT` | `3306` |
-| `DB_NAME` | `inventory_db` |
-| `DB_USER` | `root` |
-| `DB_PASSWORD` | kosong |
+Environment variable `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, dan `WEB_URL` hanya dipakai kalau belum ada pengaturan tersimpan.
 
 **Web** (`web-app/.env`):
 
@@ -267,7 +245,7 @@ Password di database seed masih teks biasa. Setiap akun otomatis di-hash saat pe
 │   ├── com/mycompany/inventorymanagement/   # MainApp (entry point)
 │   └── com/inventory/{config,controller,dao,database,model,tools,view}/
 ├── src/main/resources/{fxml,reports,styles}/
-├── scripts/                     # install-maven.sh, run-desktop.sh (baca DB dari env atau scripts/.env.local)
+├── scripts/                     # install-maven.sh, run-desktop.sh
 ├── web-app/
 │   ├── server.js                # Entry point Web
 │   ├── routes/ controllers/ config/ middleware/   # middleware/auth.js: login, sesi, izin

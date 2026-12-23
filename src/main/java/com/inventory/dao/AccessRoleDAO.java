@@ -37,18 +37,16 @@ public class AccessRoleDAO {
         return list;
     }
 
-    /** Daftar izin milik satu divisi, atau daftar kosong jika tidak ditemukan. */
-    public List<String> permissionsOf(Integer accessId) {
+    /** Daftar izin milik satu divisi, atau kosong jika divisinya tidak ada. Gangguan database dilempar, bukan dianggap tanpa izin. */
+    public List<String> requirePermissionsOf(Integer accessId) throws SQLException {
+        if (conn == null) throw new SQLException("Koneksi ke database gagal");
         if (accessId == null) return new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT permissions FROM access_roles WHERE access_id = ? AND is_deleted = 0")) {
             ps.setInt(1, accessId);
             ResultSet rs = ps.executeQuery();
-            if (rs.next()) return parse(rs.getString("permissions"));
-        } catch (SQLException e) {
-            System.err.println("Error Get Permissions: " + e.getMessage());
+            return rs.next() ? parse(rs.getString("permissions")) : new ArrayList<>();
         }
-        return new ArrayList<>();
     }
 
     public boolean insert(AccessRole role) {

@@ -10,7 +10,7 @@ Instalasi lengkap (macOS, Linux, Windows), konfigurasi, dan perbandingan fitur W
 - Peminjaman dan pengembalian aset dengan pengurangan dan pengembalian stok otomatis.
 - Barang keluar (barang habis pakai).
 - Booking ruang rapat dengan pengecekan bentrok jadwal dan persetujuan (`Pending`, `Approved`, `Rejected`).
-- Stock opname.
+- Stok per lokasi (Kantor dan gudang) untuk barang masuk, barang keluar, pindah gudang, dan stock opname.
 - Barang masuk (penerimaan) dari supplier dengan nomor dokumen.
 - Login, manajemen user, dan hak akses per divisi (checklist modul).
 - Ekspor Excel (aset/stok, peminjaman, booking) dan pratinjau cetak dengan kolom tanda tangan.

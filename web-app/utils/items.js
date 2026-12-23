@@ -6,6 +6,9 @@ const MAX_ITEMS = 50;
 /** Kesalahan isian yang pesannya ditampilkan ke pengguna. */
 class InputError extends Error {}
 
+/** Gangguan sementara: isiannya benar dan boleh dicoba lagi. */
+class BusyError extends Error {}
+
 const clean = (value, max, label) => {
     const text = String(value || '').trim();
     if (text.length > max) throw new InputError(`${label} maksimal ${max} karakter!`);
@@ -27,4 +30,10 @@ function readItems(raw) {
     });
 }
 
-module.exports = { InputError, clean, readItems };
+/** Pesan hasil simpan; barang yang sudah di-opname setelah dicatat stoknya tidak diubah. */
+function savedMessage(label, count, skipped) {
+    return `${label} ${count} barang berhasil dicatat!` +
+        (skipped.length ? ` Stok ${skipped.join(', ')} tidak diubah karena sudah di-opname setelah transaksi ini dicatat.` : '');
+}
+
+module.exports = { InputError, BusyError, clean, readItems, savedMessage };
