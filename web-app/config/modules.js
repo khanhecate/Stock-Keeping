@@ -13,7 +13,7 @@ const MODULES = [
     {
         key: 'sub_stock_opname', label: 'Stock Opname', group: 'Stok Barang',
         links: [
-            { module: 'Data Barang', effect: 'Selisih stok fisik hanya bisa dikoreksi lewat Edit di Data Barang, tanpa riwayat dan catatan.' },
+            { module: 'Data Barang', effect: 'Selisih stok fisik tidak bisa dikoreksi sampai modul ini dinyalakan lagi.' },
             { module: 'Log Sirkulasi', effect: 'Tidak ada catatan penyesuaian baru. Riwayat opname lama tetap tampil.' },
             { module: 'Laporan & Cetak', effect: 'Berita Acara Stock Opname tidak bisa dicetak.' }
         ]
@@ -52,18 +52,6 @@ const MODULES = [
             { module: 'Laporan Peminjaman', effect: 'Ikut dinonaktifkan. Datanya tidak dihapus dan tampil lagi saat modul ini diaktifkan.' }
         ]
     },
-    {
-        key: 'sub_booking', label: 'Booking Ruang Rapat', group: 'Layanan Kantor',
-        links: [
-            { module: 'Dashboard', effect: 'Kartu "Rapat Hari Ini" dan Agenda Ruang Rapat disembunyikan.' },
-            { module: 'Ruang Rapat', effect: 'Daftar ruangan tidak lagi dipakai modul mana pun. Sebaiknya ikut dimatikan.' },
-            { module: 'Laporan Ruang Rapat', effect: 'Ikut dinonaktifkan. Datanya tidak dihapus dan tampil lagi saat modul ini diaktifkan.' }
-        ]
-    },
-    {
-        key: 'sub_room', label: 'Ruang Rapat', group: 'Layanan Kantor',
-        links: [{ module: 'Booking Ruang Rapat', effect: 'Booking tetap memakai ruangan yang ada, tapi ruangan tidak bisa ditambah, diubah, atau dihapus.' }]
-    },
 
     // --- Laporan
     {
@@ -75,10 +63,6 @@ const MODULES = [
     {
         key: 'sub_report_loan', label: 'Laporan Peminjaman', group: 'Laporan', follows: 'sub_loan',
         links: [{ module: 'Peminjaman Aset', effect: 'Peminjaman tetap berjalan, tapi rekapnya tidak bisa diekspor atau dicetak.' }]
-    },
-    {
-        key: 'sub_report_booking', label: 'Laporan Ruang Rapat', group: 'Laporan', follows: 'sub_booking',
-        links: [{ module: 'Booking Ruang Rapat', effect: 'Booking tetap berjalan, tapi rekapnya tidak bisa diekspor atau dicetak.' }]
     },
 
     // --- Pengguna

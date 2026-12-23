@@ -16,7 +16,6 @@ const SYSTEM_MENUS = {
             items: [
                 { key: 'sub_asset', label: 'Data Barang' },
                 { key: 'sub_category', label: 'Kategori Barang' },
-                { key: 'sub_room', label: 'Ruang Rapat' },
                 { key: 'sub_location', label: 'Lokasi Penyimpanan' },
                 { key: 'sub_status', label: 'Status Inventaris' },
                 { key: 'sub_supplier', label: 'Supplier / Vendor' }
@@ -29,7 +28,6 @@ const SYSTEM_MENUS = {
                 { key: 'sub_loan', label: 'Peminjaman Aset' },
                 { key: 'sub_inbound', label: 'Barang Masuk' },
                 { key: 'sub_outbound', label: 'Barang Keluar' },
-                { key: 'sub_booking', label: 'Booking Ruang Rapat' },
                 { key: 'sub_stock_opname', label: 'Stock Opname' }
             ]
         },
@@ -38,8 +36,7 @@ const SYSTEM_MENUS = {
             parentKey: 'menu_laporan',
             items: [
                 { key: 'sub_report_history', label: 'Log Sirkulasi Aset' },
-                { key: 'sub_report_loan', label: 'Laporan Peminjaman' },
-                { key: 'sub_report_booking', label: 'Laporan Ruang Rapat' }
+                { key: 'sub_report_loan', label: 'Laporan Peminjaman' }
             ]
         },
         {
@@ -56,9 +53,9 @@ const SYSTEM_MENUS = {
 // All keys combined for full admin
 const ALL_PERMISSION_KEYS = [
     'menu_dashboard', 'menu_master', 'menu_transaksi', 'menu_laporan', 'menu_akses',
-    'sub_asset', 'sub_category', 'sub_room', 'sub_location', 'sub_status', 'sub_supplier',
-    'sub_loan', 'sub_inbound', 'sub_outbound', 'sub_booking', 'sub_stock_opname',
-    'sub_report_history', 'sub_report_loan', 'sub_report_booking',
+    'sub_asset', 'sub_category', 'sub_location', 'sub_status', 'sub_supplier',
+    'sub_loan', 'sub_inbound', 'sub_outbound', 'sub_stock_opname',
+    'sub_report_history', 'sub_report_loan',
     'sub_user_list', 'sub_access_list'
 ];
 
@@ -77,9 +74,9 @@ let mockAccessRoles = [
         level: 'Staff',
         permissions: [
             'menu_dashboard', 'menu_master', 'menu_transaksi', 'menu_laporan',
-            'sub_asset', 'sub_category', 'sub_room', 'sub_location', 'sub_status', 'sub_supplier',
-            'sub_loan', 'sub_inbound', 'sub_outbound', 'sub_booking', 'sub_stock_opname',
-            'sub_report_history', 'sub_report_loan', 'sub_report_booking'
+            'sub_asset', 'sub_category', 'sub_location', 'sub_status', 'sub_supplier',
+            'sub_loan', 'sub_inbound', 'sub_outbound', 'sub_stock_opname',
+            'sub_report_history', 'sub_report_loan'
         ],
         is_deleted: 0
     },
@@ -89,7 +86,7 @@ let mockAccessRoles = [
         level: 'Staff',
         permissions: [
             'menu_dashboard', 'menu_transaksi',
-            'sub_loan', 'sub_booking'
+            'sub_loan'
         ],
         is_deleted: 0
     },
@@ -109,7 +106,7 @@ let mockAccessRoles = [
         level: 'Staff',
         permissions: [
             'menu_dashboard', 'menu_laporan',
-            'sub_report_history', 'sub_report_loan', 'sub_report_booking'
+            'sub_report_history', 'sub_report_loan'
         ],
         is_deleted: 0
     },
@@ -119,7 +116,7 @@ let mockAccessRoles = [
         level: 'Staff',
         permissions: [
             'menu_dashboard', 'menu_transaksi', 'menu_laporan',
-            'sub_booking', 'sub_report_history', 'sub_report_loan', 'sub_report_booking'
+            'sub_report_history', 'sub_report_loan'
         ],
         is_deleted: 0
     },
@@ -137,7 +134,7 @@ let mockAccessRoles = [
         access_id: 8,
         divisi: 'Sales',
         level: 'Staff',
-        permissions: ['menu_dashboard', 'menu_transaksi', 'sub_loan', 'sub_booking'],
+        permissions: ['menu_dashboard', 'menu_transaksi', 'sub_loan'],
         is_deleted: 0
     },
     {
@@ -151,7 +148,7 @@ let mockAccessRoles = [
         access_id: 10,
         divisi: 'Marketing',
         level: 'Staff',
-        permissions: ['menu_dashboard', 'menu_transaksi', 'sub_booking'],
+        permissions: ['menu_dashboard', 'menu_transaksi'],
         is_deleted: 0
     }
 ];

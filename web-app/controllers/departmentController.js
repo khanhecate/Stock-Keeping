@@ -2,16 +2,14 @@ const { getPool, isDbConnected } = require('../config/database');
 
 // All available menus in the system
 const ALL_MENUS = [
-    { key: 'dashboard', label: 'Dashboard Utama', group: 'Ringkasan', desc: 'Melihat ringkasan metrik, grafik, dan jadwal rapat' },
+    { key: 'dashboard', label: 'Dashboard Utama', group: 'Ringkasan', desc: 'Melihat ringkasan metrik dan grafik' },
     { key: 'assets', label: 'Data Aset (Barang)', group: 'Master Data', desc: 'Melihat dan mengelola inventaris aset dan barcode' },
     { key: 'categories', label: 'Kategori Barang', group: 'Master Data', desc: 'Klasifikasi kategori aset dan barang habis pakai' },
-    { key: 'rooms', label: 'Ruang Rapat', group: 'Master Data', desc: 'Melihat dan mengelola daftar ruang pertemuan' },
     { key: 'locations', label: 'Lokasi Penyimpanan', group: 'Master Data', desc: 'Mengelola lokasi penempatan barang dan gudang' },
     { key: 'statuses', label: 'Status Inventaris', group: 'Master Data', desc: 'Mengelola label status ketersediaan barang' },
     { key: 'suppliers', label: 'Supplier / Vendor', group: 'Master Data', desc: 'Mengelola kontak rekanan penyedia barang' },
     { key: 'loans', label: 'Peminjaman Aset', group: 'Operasional', desc: 'Mencatat peminjaman dan pengembalian aset oleh PIC' },
     { key: 'outbounds', label: 'Barang Keluar', group: 'Operasional', desc: 'Mencatat pengeluaran barang habis pakai (ATK)' },
-    { key: 'bookings', label: 'Booking Ruang Rapat', group: 'Operasional', desc: 'Reservasi ruang rapat kantor & cek jadwal bentrok' },
     { key: 'stock-opname', label: 'Stock Opname', group: 'Operasional', desc: 'Melakukan audit fisik stok dan penyesuaian riil' },
     { key: 'reports', label: 'Laporan & Cetak Dokumen', group: 'Pelaporan', desc: 'Melihat rekap histori, ekspor Excel, dan cetak PDF' },
     { key: 'users', label: 'Manajemen Pengguna', group: 'Sistem', desc: 'Menambah, mengubah, dan mengelola user kantor' },
@@ -28,9 +26,9 @@ let mockDepartments = [
 
 let mockDeptPermissions = {
     1: ALL_MENUS.map(m => m.key), // IT: Full Administrator
-    2: ['dashboard', 'assets', 'categories', 'rooms', 'locations', 'statuses', 'suppliers', 'loans', 'outbounds', 'bookings', 'stock-opname', 'reports'],
+    2: ['dashboard', 'assets', 'categories', 'locations', 'statuses', 'suppliers', 'loans', 'outbounds', 'stock-opname', 'reports'],
     3: ['dashboard', 'assets', 'reports'],
-    4: ['dashboard', 'loans', 'bookings']
+    4: ['dashboard', 'loans']
 };
 
 async function getAllDepartments(req, res) {

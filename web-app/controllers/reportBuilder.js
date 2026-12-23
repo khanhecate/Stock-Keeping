@@ -10,7 +10,6 @@ const { withStocks, stockText } = require('../utils/stock');
 const { stockPeriod } = require('../utils/stockReport');
 const { nextNumber, withNumberLock } = require('../utils/docNumber');
 const loanController = require('./loanController');
-const bookingController = require('./bookingController');
 const reportController = require('./reportController');
 
 /** Kesalahan yang pesannya boleh ditampilkan ke pengguna. */
@@ -45,7 +44,6 @@ const formatDate = value => {
     return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
 };
 const signed = n => (n > 0 ? `+${n}` : String(n));
-const timeRange = b => `${String(b.start_time).substring(0, 16)} s/d ${String(b.end_time).substring(11, 16)}`;
 
 /* ---------- Laporan daftar ---------- */
 
@@ -60,19 +58,6 @@ async function loans() {
             { label: 'Est. Kembali', width: 11, align: 'center' }, { label: 'Status', width: 9, align: 'center' }
         ],
         rows: data.map(r => [r.pic_name, r.division, `[${r.barcode_code}] ${r.asset_name}`, r.quantity, r.loan_date, r.return_date_estimate, r.status])
-    };
-}
-
-async function bookings() {
-    const data = await collect(bookingController.getAll);
-    return {
-        title: 'LAPORAN REKAPITULASI PENGGUNAAN RUANG RAPAT',
-        file: 'laporan-ruang-rapat',
-        columns: [
-            { label: 'Nama Ruangan', width: 18 }, { label: 'Waktu Pelaksanaan', width: 21 }, { label: 'PIC & Divisi', width: 20 },
-            { label: 'Peserta', width: 8, align: 'center' }, { label: 'Keperluan', width: 23 }, { label: 'Status', width: 10, align: 'center' }
-        ],
-        rows: data.map(r => [r.room_name, timeRange(r), `${r.pic_name} (${r.division || '-'})`, r.participants, r.purpose, r.status])
     };
 }
 
@@ -364,7 +349,6 @@ async function delivery(query) {
 /** Jenis cetakan dan izin yang dibutuhkan (salah satu). */
 const TYPES = {
     loans: { build: loans, permissions: ['sub_report_loan'] },
-    bookings: { build: bookings, permissions: ['sub_report_booking'] },
     history: { build: history, permissions: ['sub_report_history'] },
     stock: { build: stock, permissions: ['sub_report_history'] },
     card: { build: card, permissions: ['sub_report_history'] },

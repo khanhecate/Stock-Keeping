@@ -45,9 +45,9 @@ async function initApp() {
 
 const ALL_PERMISSION_KEYS = [
     'menu_dashboard', 'menu_master', 'menu_transaksi', 'menu_laporan', 'menu_akses',
-    'sub_asset', 'sub_category', 'sub_room', 'sub_location', 'sub_status', 'sub_supplier',
-    'sub_loan', 'sub_inbound', 'sub_outbound', 'sub_booking', 'sub_stock_opname',
-    'sub_report_history', 'sub_report_loan', 'sub_report_booking',
+    'sub_asset', 'sub_category', 'sub_location', 'sub_status', 'sub_supplier',
+    'sub_loan', 'sub_inbound', 'sub_outbound', 'sub_stock_opname',
+    'sub_report_history', 'sub_report_loan',
     'sub_user_list', 'sub_access_list'
 ];
 
@@ -302,14 +302,12 @@ function loadView(viewName) {
         'sync-review': ['Perlu Diperiksa', 'Transaksi dari Desktop yang belum bisa dicatat dan menunggu keputusan admin'],
         'modules': ['Pengaturan Modul', 'Nyalakan atau matikan modul untuk semua pengguna'],
         'categories': ['Kategori Barang', 'Kelompokkan barang berdasarkan jenis dan tipe aset/habis pakai'],
-        'rooms': ['Ruang Pertemuan / Rapat', 'Daftar ruangan rapat yang tersedia untuk reservasi kantor'],
         'locations': ['Lokasi Penyimpanan', 'Daftar gedung, lantai, dan ruang penyimpanan inventaris'],
         'statuses': ['Status Inventaris', 'Pengaturan label status ketersediaan barang'],
         'suppliers': ['Data Supplier / Vendor', 'Daftar penyedia barang dan kontak vendor resmi'],
         'loans': ['Peminjaman Barang', 'Pencatatan sirkulasi peminjaman dan pengembalian aset'],
         'inbounds': ['Barang Masuk', 'Pencatatan penerimaan barang dari supplier dan penambahan stok'],
         'outbounds': ['Barang Keluar', 'Pencatatan pengiriman ke pelanggan dan pemakaian internal'],
-        'bookings': ['Booking Ruangan Rapat', 'Jadwal pemesanan ruangan dan pencegahan tabrakan jam'],
         'stock-opname': ['Stock Opname', 'Audit berkala komparasi stok fisik riil dengan sistem'],
         'reports': ['Laporan & Cetak Dokumen', 'Pusat ekspor Excel dan cetak fisik dokumen resmi'],
         'users': ['Manajemen Pengguna & Divisi', 'Kelola data pengguna dan penugasan divisi / grup hak akses'],
@@ -326,14 +324,12 @@ function loadView(viewName) {
         case 'dashboard': loadDashboardData(); break;
         case 'assets': loadAssetLocations(); loadAssetsData(); break;
         case 'categories': loadCategoriesData(); break;
-        case 'rooms': loadRoomsData(); break;
         case 'locations': loadLocationsData(); break;
         case 'statuses': loadStatusesData(); break;
         case 'suppliers': loadSuppliersData(); break;
         case 'loans': loadLoansData(); break;
         case 'inbounds': loadInboundsData(); break;
         case 'outbounds': loadOutboundsData(); break;
-        case 'bookings': loadBookingsData(); break;
         case 'stock-opname': loadStockOpnameData(); break;
         case 'reports': loadReportsData(); break;
         case 'users': loadUsersData(); break;
@@ -352,18 +348,16 @@ async function loadDashboardData() {
     const res = await API.get('/stats/dashboard');
     if (!res.success) return;
 
-    const { stats, recentLoans, upcomingBookings, categoryStats } = res;
+    const { stats, recentLoans, categoryStats } = res;
 
     // Stat cards
     document.getElementById('statTotalAssets').textContent = stats.totalAssets || 0;
     document.getElementById('statTotalQty').textContent = (stats.totalQuantity || 0) + ' item';
     document.getElementById('statActiveLoans').textContent = stats.activeLoans || 0;
-    document.getElementById('statTodayBookings').textContent = stats.todayBookings || 0;
     document.getElementById('statLowStock').textContent = stats.lowStock || 0;
 
-    // Bagian peminjaman/booking hanya tampil bila modulnya aktif dan boleh dilihat user
+    // Bagian peminjaman hanya tampil bila modulnya aktif dan boleh dilihat user
     document.getElementById('cardActiveLoans').hidden = document.getElementById('cardRecentLoans').hidden = !recentLoans;
-    document.getElementById('cardTodayBookings').hidden = document.getElementById('cardAgenda').hidden = !upcomingBookings;
     document.getElementById('dashGrid').style.gridTemplateColumns = recentLoans ? '2fr 1fr' : '1fr';
 
     // Category breakdown list
@@ -397,29 +391,6 @@ async function loadDashboardData() {
                     <td>${l.loan_date}</td>
                     <td>${getStatusBadge(l.status)}</td>
                 </tr>
-            `).join('');
-        }
-    }
-
-    // Upcoming Bookings
-    const bookingList = document.getElementById('dashUpcomingBookings');
-    if (bookingList && upcomingBookings) {
-        if (upcomingBookings.length === 0) {
-            bookingList.innerHTML = '<p class="text-muted" style="font-size:13px;">Tidak ada agenda rapat terjadwal hari ini.</p>';
-        } else {
-            bookingList.innerHTML = upcomingBookings.map(b => `
-                <div style="background-color:var(--bg-subtle); padding:14px; border-radius:var(--radius-md); margin-bottom:10px; border-left:3px solid var(--primary);">
-                    <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
-                        <strong style="font-size:13.5px;">${escapeHtml(b.room_name)}</strong>
-                        <span class="badge badge-success" style="font-size:11px;">${b.status}</span>
-                    </div>
-                    <div style="font-size:12px; color:var(--text-secondary); margin-bottom:4px;">
-                        ${icon('clock')} ${b.start_time.substring(11, 16)} - ${b.end_time.substring(11, 16)} WIB
-                    </div>
-                    <div style="font-size:12px; color:var(--text-muted);">
-                        ${icon('user')} ${escapeHtml(b.pic_name)} (${escapeHtml(b.division)})
-                    </div>
-                </div>
             `).join('');
         }
     }
@@ -723,79 +694,6 @@ async function deleteCategory(id) {
         if (res.success) {
             showToast(res.message, 'success');
             loadCategoriesData();
-        } else {
-            showToast(res.message, 'error');
-        }
-    }
-}
-
-/* ==========================================================================
-   4. MASTER ROOMS
-   ========================================================================== */
-
-let roomsList = [];
-
-async function loadRoomsData() {
-    const res = await API.get('/rooms');
-    if (!res.success) return;
-    roomsList = res.data || [];
-
-    const tbody = document.querySelector('#roomsTable tbody');
-    if (!tbody) return;
-
-    tbody.innerHTML = roomsList.map((r, i) => `
-        <tr>
-            <td>${i + 1}</td>
-            <td><strong>${escapeHtml(r.name)}</strong></td>
-            <td>${escapeHtml(r.description || '-')}</td>
-            <td>
-                <button class="btn btn-secondary btn-sm" onclick="openEditRoomModal(${r.room_id})">${icon('pencil')} Edit</button>
-                <button class="btn btn-danger btn-sm" onclick="deleteRoom(${r.room_id})" title="Hapus" aria-label="Hapus">${icon('trash-2')}</button>
-            </td>
-        </tr>
-    `).join('');
-}
-
-function openAddRoomModal() {
-    document.getElementById('roomForm').reset();
-    document.getElementById('roomId').value = '';
-    document.getElementById('roomModalTitle').textContent = 'Tambah Ruangan';
-    openModal('roomModal');
-}
-
-function openEditRoomModal(id) {
-    const r = roomsList.find(x => x.room_id == id);
-    if (!r) return;
-    document.getElementById('roomModalTitle').textContent = 'Edit Ruangan';
-    document.getElementById('roomId').value = r.room_id;
-    document.getElementById('roomName').value = r.name;
-    document.getElementById('roomDesc').value = r.description || '';
-    openModal('roomModal');
-}
-
-async function handleRoomSubmit(e) {
-    e.preventDefault();
-    const id = document.getElementById('roomId').value;
-    const payload = {
-        name: document.getElementById('roomName').value,
-        description: document.getElementById('roomDesc').value
-    };
-    const res = id ? await API.put(`/rooms/${id}`, payload) : await API.post('/rooms', payload);
-    if (res.success) {
-        showToast(res.message, 'success');
-        closeModal('roomModal');
-        loadRoomsData();
-    } else {
-        showToast(res.message, 'error');
-    }
-}
-
-async function deleteRoom(id) {
-    if (confirm('Hapus data ruangan ini?')) {
-        const res = await API.delete(`/rooms/${id}`);
-        if (res.success) {
-            showToast(res.message, 'success');
-            loadRoomsData();
         } else {
             showToast(res.message, 'error');
         }
@@ -1615,126 +1513,6 @@ async function handleOutboundSubmit(e) {
 }
 
 /* ==========================================================================
-   8. TRANSAKSI: BOOKING RUANGAN (MEETING ROOMS)
-   ========================================================================== */
-
-let bookingsList = [];
-
-async function loadBookingsData() {
-    const statusFilter = document.getElementById('filterBookingStatus')?.value || '';
-    const res = await API.get(`/bookings?status=${encodeURIComponent(statusFilter)}`);
-    if (!res.success) return;
-    bookingsList = res.data || [];
-
-    const tbody = document.querySelector('#bookingsTable tbody');
-    if (!tbody) return;
-
-    if (bookingsList.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:30px;">Tidak ada jadwal booking ruangan.</td></tr>';
-        return;
-    }
-
-    tbody.innerHTML = bookingsList.map((b, i) => `
-        <tr>
-            <td>${i + 1}</td>
-            <td><strong>${escapeHtml(b.room_name)}</strong></td>
-            <td>
-                <div>${icon('calendar')} ${b.start_time.substring(0, 10)}</div>
-                <small style="color:var(--text-muted);">${icon('clock')} ${b.start_time.substring(11, 16)} s/d ${b.end_time.substring(11, 16)} WIB</small>
-            </td>
-            <td>
-                <strong>${escapeHtml(b.pic_name)}</strong><br>
-                <small style="color:var(--text-muted);">${escapeHtml(b.division)} - ${escapeHtml(b.position || '')}</small>
-            </td>
-            <td>${b.participants} orang</td>
-            <td>${escapeHtml(b.purpose || '-')}</td>
-            <td>${getStatusBadge(b.status)}</td>
-            <td style="white-space:nowrap;">
-                ${b.status === 'Pending' ? `
-                    <button class="btn btn-success btn-sm" onclick="setBookingStatus(${b.booking_id}, 'Approved')">Setujui</button>
-                    <button class="btn btn-danger btn-sm" onclick="setBookingStatus(${b.booking_id}, 'Rejected')">Tolak</button>
-                ` : `
-                    <span style="font-size:12px; color:var(--text-muted);">-</span>
-                `}
-            </td>
-        </tr>
-    `).join('');
-}
-
-async function openAddBookingModal() {
-    document.getElementById('bookingForm').reset();
-    document.getElementById('bookingAvailabilityBanner').style.display = 'none';
-
-    // Populate rooms
-    const res = await API.get('/rooms');
-    const select = document.getElementById('bookingRoom');
-    if (select && res.data) {
-        select.innerHTML = '<option value="">-- Pilih Ruangan Rapat --</option>' +
-            res.data.map(r => `<option value="${r.room_id}">${escapeHtml(r.name)} (${escapeHtml(r.description || '')})</option>`).join('');
-    }
-
-    openModal('bookingModal');
-}
-
-async function checkBookingAvailability() {
-    const roomId = document.getElementById('bookingRoom').value;
-    const start = document.getElementById('bookingStartTime').value;
-    const end = document.getElementById('bookingEndTime').value;
-    const banner = document.getElementById('bookingAvailabilityBanner');
-
-    if (!roomId || !start || !end) return;
-
-    const res = await API.get(`/bookings/check?room_id=${roomId}&start_time=${encodeURIComponent(start)}&end_time=${encodeURIComponent(end)}`);
-    banner.style.display = 'block';
-
-    if (res.available) {
-        banner.className = 'db-status-pill online';
-        banner.style.width = '100%';
-        banner.style.padding = '8px 12px';
-        banner.innerHTML = icon('circle-check') + ' Ruangan TERSEDIA pada waktu yang dipilih!';
-    } else {
-        banner.className = 'db-status-pill offline';
-        banner.style.width = '100%';
-        banner.style.padding = '8px 12px';
-        banner.innerHTML = icon('triangle-alert') + ' PERINGATAN: Jadwal BENTROK dengan pemesanan lain!';
-    }
-}
-
-async function handleBookingSubmit(e) {
-    e.preventDefault();
-    const payload = {
-        room_id: document.getElementById('bookingRoom').value,
-        start_time: document.getElementById('bookingStartTime').value,
-        end_time: document.getElementById('bookingEndTime').value,
-        pic_name: document.getElementById('bookingPic').value,
-        division: document.getElementById('bookingDivision').value,
-        position: document.getElementById('bookingPosition').value,
-        participants: document.getElementById('bookingParticipants').value,
-        purpose: document.getElementById('bookingPurpose').value,
-        status: 'Approved'
-    };
-
-    const res = await API.post('/bookings', payload);
-    if (res.success) {
-        showToast(res.message, 'success');
-        closeModal('bookingModal');
-        loadBookingsData();
-    } else {
-        showToast(res.message, 'error');
-    }
-}
-
-async function setBookingStatus(id, newStatus) {
-    const res = await API.put(`/bookings/${id}/status`, { status: newStatus });
-    if (res.success) {
-        showToast(res.message, 'success');
-        loadBookingsData();
-    } else {
-        showToast(res.message, 'error');
-    }
-}
-
-/* ==========================================================================
    9. STOCK OPNAME MODULE
    ========================================================================== */
 
@@ -2157,7 +1935,6 @@ function initModals() {
     // Form submit handlers
     document.getElementById('assetForm')?.addEventListener('submit', handleAssetSubmit);
     document.getElementById('categoryForm')?.addEventListener('submit', handleCategorySubmit);
-    document.getElementById('roomForm')?.addEventListener('submit', handleRoomSubmit);
     document.getElementById('locationForm')?.addEventListener('submit', handleLocationSubmit);
     document.getElementById('statusForm')?.addEventListener('submit', handleStatusSubmit);
     document.getElementById('supplierForm')?.addEventListener('submit', handleSupplierSubmit);
@@ -2177,14 +1954,9 @@ function initModals() {
     document.getElementById('signatureForm')?.addEventListener('submit', handleSignatureSubmit);
     document.getElementById('signatureFile')?.addEventListener('change', previewSignatureFile);
     document.getElementById('outboundForm')?.addEventListener('submit', handleOutboundSubmit);
-    document.getElementById('bookingForm')?.addEventListener('submit', handleBookingSubmit);
     document.getElementById('stockOpnameForm')?.addEventListener('submit', handleStockOpnameSubmit);
     document.getElementById('userForm')?.addEventListener('submit', handleUserSubmit);
 
-    // Live collision check triggers for room booking
-    document.getElementById('bookingRoom')?.addEventListener('change', checkBookingAvailability);
-    document.getElementById('bookingStartTime')?.addEventListener('change', checkBookingAvailability);
-    document.getElementById('bookingEndTime')?.addEventListener('change', checkBookingAvailability);
 }
 
 function openModal(modalId) {

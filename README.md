@@ -1,6 +1,6 @@
 # StockKeeping
 
-Sistem manajemen inventaris dan ruang rapat kantor. Satu database MySQL/MariaDB (`inventory_db`) dipakai oleh dua antarmuka:
+Sistem manajemen inventaris dan stok barang. Satu database MySQL/MariaDB (`inventory_db`) dipakai oleh dua antarmuka:
 
 | Antarmuka | Untuk apa | Teknologi | Folder |
 |---|---|---|---|
@@ -33,7 +33,7 @@ Fitur yang tersedia di Web dan Desktop, kecuali yang ditandai:
 - **Login** dengan username dan password. Password disimpan sebagai hash PBKDF2-SHA256 (format sama di Web dan Desktop).
 - **Hak akses per divisi (policy):** admin mencentang modul yang boleh dipakai tiap divisi. Menu yang tidak dicentang tidak tampil. Di Web, server juga menolak (403) akses ke modul yang tidak dicentang.
 - **Manajemen user:** lihat, tambah, ubah, dan nonaktifkan user; ubah password sendiri.
-- **Master data:** aset/barang, kategori, lokasi penyimpanan, status, supplier (tambah, ubah, hapus). Ruang rapat hanya di Web.
+- **Master data:** aset/barang, kategori, lokasi penyimpanan, status, supplier (tambah, ubah, hapus).
 - **Barcode aset otomatis** dengan format `AST-YYYY-XXX`.
 - **Stok per lokasi:** tiap barang punya stok di Kantor (HO) dan di setiap gudang. Formulir pengiriman menampilkan stok di lokasi asal, dan menolak bila kurang.
 - **Barang masuk (penerimaan)** dari supplier dengan nomor dokumen. Stok bertambah di lokasi yang dipilih.
@@ -44,7 +44,6 @@ Fitur yang tersedia di Web dan Desktop, kecuali yang ditandai:
 - **Label barcode** (hanya Web, PDF A4): tinggi barcode diatur dengan penggeser atau angka px di pratinjau (30 sampai 150 px), lebarnya mengikuti.
 - **Barang keluar** ke pelanggan mengurangi stok di lokasi asal. Barang keluar ke gudang sendiri memindahkan stok, totalnya tetap.
 - **Peminjaman aset** (hanya Web) dengan pengurangan stok otomatis dan **pengembalian** yang mengembalikan stok.
-- **Booking ruang rapat** (hanya Web) dengan pengecekan bentrok jadwal.
 - **Stock opname:** penyesuaian stok sistem terhadap stok fisik, per lokasi.
 - **Laporan** ke Excel (`.xlsx`) dan log sirkulasi (masuk, keluar, peminjaman).
 
@@ -56,8 +55,8 @@ Fitur yang **tidak sama** di dua antarmuka. Daftar ini berdasarkan pembacaan kod
 
 | Fitur | Di Web | Di Desktop |
 |---|---|---|
-| Dashboard statistik | Total aset, total stok, pinjaman aktif, booking hari ini, stok menipis (qty ≤ 2), pinjaman dan booking terbaru, stok per kategori | Hanya halaman sambutan |
-| Peminjaman aset dan booking ruang rapat | Ada, booking dengan persetujuan (`Pending`, `Approved`, `Rejected`) | Tidak ada (versi lite) |
+| Dashboard statistik | Total aset, total stok, pinjaman aktif, stok menipis (qty ≤ 2), pinjaman terbaru, stok per kategori | Hanya halaman sambutan |
+| Peminjaman aset | Ada | Tidak ada (versi lite) |
 | Laporan stok per periode, kartu stok, label barcode | Ada | Tidak ada |
 | Akses banyak pengguna | Dibuka dari browser lewat LAN kantor | Satu mesin per instalasi |
 | Mode gelap dan terang | Ada | Tidak ada |
@@ -70,7 +69,7 @@ Fitur yang **tidak sama** di dua antarmuka. Daftar ini berdasarkan pembacaan kod
 | Fitur | Di Desktop | Di Web |
 |---|---|---|
 | Dipakai offline | Sampai 3 hari, transaksi dikirim otomatis setelah terhubung | Butuh koneksi ke server |
-| Ekspor Excel stock opname dan riwayat aset | Ada | Ekspor Excel hanya untuk aset/stok, peminjaman, dan booking |
+| Ekspor Excel stock opname dan riwayat aset | Ada | Ekspor Excel hanya untuk aset/stok dan peminjaman |
 
 ### Ketidakcocokan yang perlu diperbaiki
 
@@ -156,7 +155,7 @@ Alternatif: XAMPP (menyediakan MariaDB) boleh dipakai sebagai pengganti `MariaDB
 
 ### 4. Siapkan database (semua OS)
 
-Skema dan data awal ada di `web-app/database/schema.sql`. File ini membuat database `inventory_db`, 13 tabel, 10 divisi akses, dan 3 user contoh. Impor **sekali** saja:
+Skema dan data awal ada di `web-app/database/schema.sql`. File ini membuat database `inventory_db`, 23 tabel, 10 divisi akses, dan 3 user contoh. Impor **sekali** saja:
 
 ```bash
 mysql -u root -p < web-app/database/schema.sql
@@ -182,6 +181,7 @@ Kalau database lama kamu sudah ada dari versi sebelumnya, jalankan migrasi berur
 - `web-app/database/migrations/003_add_inbounds.sql`: tabel `inbounds` (Barang Masuk) dan izin `sub_inbound` untuk divisi yang sudah boleh Barang Keluar.
 - `web-app/database/migrations/014_stock_per_location.sql`: tabel `asset_stocks` (stok per lokasi) dan lokasi Kantor (HO). Dijalankan otomatis setiap server Web menyala. Stok lama masuk ke lokasi utama barangnya.
 - `web-app/database/migrations/015_document_numbers.sql`: kolom `inbounds.receipt_number`, urutan nomor surat, nomor Berita Acara Stock Opname, dan riwayat revisi surat jalan. Dijalankan otomatis setiap server Web menyala.
+- `web-app/database/migrations/016_remove_meeting_rooms.sql`: menghapus tabel ruang rapat dan booking yang tidak dipakai lagi. **Tidak** dijalankan otomatis; backup dulu, lalu jalankan manual.
 
 ### 5. Jalankan Web
 

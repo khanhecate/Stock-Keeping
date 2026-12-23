@@ -24,10 +24,6 @@ async function liveWarnings(key) {
         const items = await count("SELECT SUM(quantity) AS n FROM loans WHERE status = 'Dipinjam'");
         if (loans) out.push(`Masih ada ${loans} peminjaman aktif (${items} barang) yang belum dikembalikan. Selesaikan dulu supaya stok kembali.`);
     }
-    if (key === 'sub_booking') {
-        const n = await count("SELECT COUNT(*) AS n FROM meeting_bookings WHERE end_time >= NOW() AND status IN ('Pending', 'Approved')");
-        if (n) out.push(`Masih ada ${n} booking yang akan datang. Jadwalnya tidak bisa dilihat lagi oleh pengguna.`);
-    }
     const users = await count(
         `SELECT COUNT(*) AS n FROM users u JOIN access_roles a ON u.access_id = a.access_id AND a.is_deleted = 0
          WHERE u.is_active = 1 AND (a.level = 'Administrator' OR a.divisi LIKE '%information technology%' OR a.permissions LIKE ?)`,

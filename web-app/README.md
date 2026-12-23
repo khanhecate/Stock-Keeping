@@ -1,15 +1,14 @@
 # StockKeeping (Versi Web)
 
-Antarmuka web untuk manajemen inventaris kantor, peminjaman aset, barang keluar, dan booking ruang rapat. Ini versi lengkapnya. Aplikasi Desktop adalah versi lite untuk komputer berspesifikasi rendah dan koneksi yang lambat atau sering terputus (bisa offline sampai 3 hari), dengan database yang sama.
+Antarmuka web untuk manajemen inventaris kantor, peminjaman aset, dan barang keluar. Ini versi lengkapnya. Aplikasi Desktop adalah versi lite untuk komputer berspesifikasi rendah dan koneksi yang lambat atau sering terputus (bisa offline sampai 3 hari), dengan database yang sama.
 
 Instalasi lengkap (macOS, Linux, Windows), konfigurasi, dan perbandingan fitur Web vs Desktop ada di [README utama](../README.md).
 
 ## Fitur
-- Dashboard: total aset, total stok, pinjaman aktif, booking hari ini, stok menipis, pinjaman dan booking terbaru, stok per kategori.
-- Master data: aset (barcode otomatis `AST-YYYY-XXX`), kategori, ruang rapat, lokasi, status, supplier.
+- Dashboard: total aset, total stok, pinjaman aktif, stok menipis, pinjaman terbaru, stok per kategori.
+- Master data: aset (barcode otomatis `AST-YYYY-XXX`), kategori, lokasi, status, supplier.
 - Peminjaman dan pengembalian aset dengan pengurangan dan pengembalian stok otomatis.
 - Barang keluar (barang habis pakai).
-- Booking ruang rapat dengan pengecekan bentrok jadwal dan persetujuan (`Pending`, `Approved`, `Rejected`).
 - Stok per lokasi (Kantor dan gudang) untuk barang masuk, barang keluar, pindah gudang, dan stock opname.
 - Barang masuk (penerimaan) dari supplier dengan nomor dokumen.
 - Nomor surat otomatis untuk Surat Jalan, Penerimaan Barang, dan Berita Acara Stock Opname. Templatenya diatur di Pengaturan Aplikasi, misalnya `SR(TAHUN)(BULAN)(TANGGAL)(NOMOR URUT)` menjadi `SR20261223001`.
@@ -18,7 +17,7 @@ Instalasi lengkap (macOS, Linux, Windows), konfigurasi, dan perbandingan fitur W
 - Kartu stok untuk semua atau beberapa barang sekaligus, bisa disaring barang masuk atau keluar saja, dan stok di bawah atau di atas jumlah tertentu.
 - Label barcode (PDF A4): tinggi barcode diatur dengan penggeser atau angka px di pratinjau (30 sampai 150 px), lebarnya mengikuti.
 - Login, manajemen user, dan hak akses per divisi (checklist modul).
-- Ekspor Excel (aset/stok, peminjaman, booking) dan pratinjau cetak dengan kolom tanda tangan.
+- Ekspor Excel (aset/stok, peminjaman) dan pratinjau cetak dengan kolom tanda tangan.
 - Mode gelap dan terang.
 
 ## Menjalankan

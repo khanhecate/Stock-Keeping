@@ -6,14 +6,12 @@ const { requireAuth, requireAny } = require('../middleware/auth');
 const authController = require('../controllers/authController');
 const assetController = require('../controllers/assetController');
 const categoryController = require('../controllers/categoryController');
-const roomController = require('../controllers/roomController');
 const locationController = require('../controllers/locationController');
 const statusController = require('../controllers/statusController');
 const supplierController = require('../controllers/supplierController');
 const loanController = require('../controllers/loanController');
 const inboundController = require('../controllers/inboundController');
 const outboundController = require('../controllers/outboundController');
-const bookingController = require('../controllers/bookingController');
 const stockOpnameController = require('../controllers/stockOpnameController');
 const reportController = require('../controllers/reportController');
 const pdfController = require('../controllers/pdfController');
@@ -77,7 +75,6 @@ router.get('/barcodes/pdf', canReadItems, itemController.labelsPdf);
 // 3-7. Master data
 [
     ['/categories', categoryController, 'sub_category'],
-    ['/rooms', roomController, 'sub_room'],
     ['/locations', locationController, 'sub_location'],
     ['/statuses', statusController, 'sub_status'],
     ['/suppliers', supplierController, 'sub_supplier']
@@ -114,12 +111,6 @@ router.get('/sync/review', requireAny('admin_modules'), syncController.getReview
 router.post('/sync/review/:id/process', requireAny('admin_modules'), syncController.requireDb, syncController.process);
 router.post('/sync/review/:id/reject', requireAny('admin_modules'), syncController.requireDb, syncController.reject);
 
-// 10. Meeting Bookings (Pemesanan Ruangan)
-router.get('/bookings', requireAny('sub_booking', 'sub_report_booking'), bookingController.getAll);
-router.get('/bookings/check', requireAny('sub_booking'), bookingController.checkAvailability);
-router.post('/bookings', requireAny('sub_booking'), bookingController.create);
-router.put('/bookings/:id/status', requireAny('sub_booking'), bookingController.updateStatus);
-
 // 11. Stock Opname
 router.get('/stock-opname', requireAny('sub_stock_opname'), stockOpnameController.getStockList);
 router.post('/stock-opname/adjust', requireAny('sub_stock_opname'), stockOpnameController.adjustStock);
@@ -128,7 +119,6 @@ router.post('/stock-opname/adjust', requireAny('sub_stock_opname'), stockOpnameC
 const exportPermissions = {
     asset: ['sub_report_history'],
     loan: ['sub_report_loan'],
-    booking: ['sub_report_booking'],
     stock: ['sub_stock_opname', 'sub_report_history']
 };
 function guardExport(req, res, next) {

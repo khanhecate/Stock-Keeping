@@ -12,7 +12,7 @@ let mockLoans = [
         asset_id: 1,
         asset_name: 'Laptop Dell Latitude 3420',
         barcode_code: 'AST-2026-001',
-        location_destination: 'Ruang Rapat Garuda',
+        location_destination: 'Gudang Material',
         loan_date: '2026-05-15',
         return_date_estimate: '2026-05-18',
         actual_return_date: null,

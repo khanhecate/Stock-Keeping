@@ -1,5 +1,5 @@
 -- ==========================================================
--- Database Schema for Inventory & Room Management System
+-- Database Schema for Inventory Management System
 -- Database Name: inventory_db
 -- Compatible with MySQL 5.7+ / MariaDB / MySQL 8.0+
 -- ==========================================================
@@ -97,15 +97,6 @@ CREATE TABLE IF NOT EXISTS suppliers (
     phone VARCHAR(50),
     email VARCHAR(100),
     address TEXT,
-    is_deleted TINYINT(1) NOT NULL DEFAULT 0,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB;
-
--- 8. Table: meeting_rooms
-CREATE TABLE IF NOT EXISTS meeting_rooms (
-    room_id INT AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(100) NOT NULL,
-    description VARCHAR(255),
     is_deleted TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
@@ -298,22 +289,6 @@ CREATE TABLE IF NOT EXISTS module_settings (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
--- 12. Table: meeting_bookings (Pemesanan Ruangan)
-CREATE TABLE IF NOT EXISTS meeting_bookings (
-    booking_id INT AUTO_INCREMENT PRIMARY KEY,
-    room_id INT NOT NULL,
-    start_time DATETIME NOT NULL,
-    end_time DATETIME NOT NULL,
-    pic_name VARCHAR(100) NOT NULL,
-    division VARCHAR(100),
-    position VARCHAR(100),
-    participants INT NOT NULL DEFAULT 1,
-    purpose TEXT,
-    status VARCHAR(50) DEFAULT 'Approved', -- 'Pending', 'Approved', 'Rejected'
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (room_id) REFERENCES meeting_rooms(room_id) ON DELETE RESTRICT
-) ENGINE=InnoDB;
-
 -- ==========================================================
 -- SEED DATA (Default Initial Records)
 -- ==========================================================
@@ -331,13 +306,11 @@ INSERT INTO department_permissions (department_id, menu_key, can_view) VALUES
 (1, 'dashboard', 1),
 (1, 'assets', 1),
 (1, 'categories', 1),
-(1, 'rooms', 1),
 (1, 'locations', 1),
 (1, 'statuses', 1),
 (1, 'suppliers', 1),
 (1, 'loans', 1),
 (1, 'outbounds', 1),
-(1, 'bookings', 1),
 (1, 'stock-opname', 1),
 (1, 'reports', 1),
 (1, 'users', 1),
@@ -349,22 +322,19 @@ INSERT INTO department_permissions (department_id, menu_key, can_view) VALUES
 (2, 'dashboard', 1),
 (2, 'assets', 1),
 (2, 'categories', 1),
-(2, 'rooms', 1),
 (2, 'locations', 1),
 (2, 'statuses', 1),
 (2, 'suppliers', 1),
 (2, 'loans', 1),
 (2, 'outbounds', 1),
-(2, 'bookings', 1),
 (2, 'stock-opname', 1),
 (2, 'reports', 1)
 ON DUPLICATE KEY UPDATE can_view=VALUES(can_view);
 
--- 4. Default Permissions for Operasional (Peminjaman & Booking saja)
+-- 4. Default Permissions for Operasional (Peminjaman saja)
 INSERT INTO department_permissions (department_id, menu_key, can_view) VALUES
 (4, 'dashboard', 1),
-(4, 'loans', 1),
-(4, 'bookings', 1)
+(4, 'loans', 1)
 ON DUPLICATE KEY UPDATE can_view=VALUES(can_view);
 
 -- 5. Default Permissions for Keuangan (Dashboard, Aset, Laporan)
@@ -395,8 +365,7 @@ ON DUPLICATE KEY UPDATE name=VALUES(name);
 INSERT INTO locations (location_id, name, description) VALUES
 (1, 'Gudang Utama Lantai 1', 'Pusat penyimpanan barang dan aset'),
 (2, 'Ruang Server / IT', 'Tempat perangkat jaringan dan IT'),
-(3, 'Ruang Staff Lantai 2', 'Area kerja operasional'),
-(4, 'Ruang Rapat Utama', 'Meeting room lantai 2')
+(3, 'Ruang Staff Lantai 2', 'Area kerja operasional')
 ON DUPLICATE KEY UPDATE name=VALUES(name);
 
 -- 9. Default Statuses
@@ -405,13 +374,6 @@ INSERT INTO statuses (status_id, name, description) VALUES
 (2, 'Dipinjam', 'Barang sedang dibawa atau dipinjam oleh user/karyawan'),
 (3, 'Rusak', 'Barang memerlukan perbaikan atau afkir'),
 (4, 'Habis', 'Stok barang habis (untuk consumable)')
-ON DUPLICATE KEY UPDATE name=VALUES(name);
-
--- 10. Default Meeting Rooms
-INSERT INTO meeting_rooms (room_id, name, description) VALUES
-(1, 'Ruang Rapat Garuda', 'Kapasitas 15 orang, Smart TV & Proyektor'),
-(2, 'Ruang Rapat Cendrawasih', 'Kapasitas 8 orang, Whiteboard & AC'),
-(3, 'Auditorium Utama', 'Kapasitas 50 orang, Sound system lengkap')
 ON DUPLICATE KEY UPDATE name=VALUES(name);
 
 -- 11. Default Suppliers
@@ -460,16 +422,16 @@ INSERT IGNORE INTO assets (barcode_code, name, category_id, location_id, specifi
 
 -- Seed access_roles dan hubungkan user seed (sumber: migrations/002_unify_access_roles.sql)
 INSERT IGNORE INTO access_roles (access_id, divisi, level, permissions, is_deleted) VALUES
-(1, 'Information Technology', 'Administrator', '["menu_dashboard","menu_master","menu_transaksi","menu_laporan","menu_akses","sub_asset","sub_category","sub_room","sub_location","sub_status","sub_supplier","sub_loan","sub_inbound","sub_outbound","sub_booking","sub_stock_opname","sub_report_history","sub_report_loan","sub_report_booking","sub_user_list","sub_access_list"]', 0),
-(2, 'HR & GA', 'Staff', '["menu_dashboard","menu_master","menu_transaksi","menu_laporan","sub_asset","sub_category","sub_room","sub_location","sub_status","sub_supplier","sub_loan","sub_inbound","sub_outbound","sub_booking","sub_stock_opname","sub_report_history","sub_report_loan","sub_report_booking"]', 0),
-(3, 'Operasional', 'Staff', '["menu_dashboard","menu_transaksi","sub_loan","sub_booking"]', 0),
+(1, 'Information Technology', 'Administrator', '["menu_dashboard","menu_master","menu_transaksi","menu_laporan","menu_akses","sub_asset","sub_category","sub_location","sub_status","sub_supplier","sub_loan","sub_inbound","sub_outbound","sub_stock_opname","sub_report_history","sub_report_loan","sub_user_list","sub_access_list"]', 0),
+(2, 'HR & GA', 'Staff', '["menu_dashboard","menu_master","menu_transaksi","menu_laporan","sub_asset","sub_category","sub_location","sub_status","sub_supplier","sub_loan","sub_inbound","sub_outbound","sub_stock_opname","sub_report_history","sub_report_loan"]', 0),
+(3, 'Operasional', 'Staff', '["menu_dashboard","menu_transaksi","sub_loan"]', 0),
 (4, 'Keuangan & Akuntansi', 'Staff', '["menu_dashboard","menu_master","menu_laporan","sub_asset","sub_category","sub_report_history","sub_report_loan"]', 0),
-(5, 'Dewan Komisaris', 'Staff', '["menu_dashboard","menu_laporan","sub_report_history","sub_report_loan","sub_report_booking"]', 0),
-(6, 'Direktur Utama', 'Staff', '["menu_dashboard","menu_transaksi","menu_laporan","sub_booking","sub_report_history","sub_report_loan","sub_report_booking"]', 0),
+(5, 'Dewan Komisaris', 'Staff', '["menu_dashboard","menu_laporan","sub_report_history","sub_report_loan"]', 0),
+(6, 'Direktur Utama', 'Staff', '["menu_dashboard","menu_transaksi","menu_laporan","sub_report_history","sub_report_loan"]', 0),
 (7, 'Audit Intern', 'Staff', '["menu_dashboard","menu_transaksi","menu_laporan","sub_stock_opname","sub_report_history","sub_report_loan"]', 0),
-(8, 'Sales', 'Staff', '["menu_dashboard","menu_transaksi","sub_loan","sub_booking"]', 0),
+(8, 'Sales', 'Staff', '["menu_dashboard","menu_transaksi","sub_loan"]', 0),
 (9, 'Gudang & Pengiriman', 'Staff', '["menu_dashboard","menu_master","menu_transaksi","menu_laporan","sub_asset","sub_supplier","sub_loan","sub_inbound","sub_outbound","sub_stock_opname","sub_report_history"]', 0),
-(10, 'Marketing', 'Staff', '["menu_dashboard","menu_transaksi","sub_booking"]', 0);
+(10, 'Marketing', 'Staff', '["menu_dashboard","menu_transaksi"]', 0);
 
 -- Hubungkan user seed ke access_roles (hanya yang belum terhubung)
 UPDATE users u JOIN access_roles a ON a.access_id = 1 SET u.access_id=a.access_id, u.divisi=a.divisi, u.level=a.level WHERE u.username='admin' AND u.access_id IS NULL;

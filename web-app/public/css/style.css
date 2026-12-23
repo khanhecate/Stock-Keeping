@@ -475,6 +475,24 @@ body {
     padding: 24px;
 }
 
+/* Kartu laporan: tombol selalu rata di dasar kartu walau panjang teksnya beda */
+.report-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+    gap: 20px;
+    margin-bottom: 28px;
+}
+
+.report-cards .card-body {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.report-cards .card-body > :last-child {
+    margin-top: auto;
+}
+
 /* Toolbar & Filters */
 .toolbar {
     display: flex;

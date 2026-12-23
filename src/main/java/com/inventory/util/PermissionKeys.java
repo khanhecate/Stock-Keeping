@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * Kunci izin modul yang ada di Desktop (penamaan sama dengan accessController.js di Web).
- * Peminjaman, booking, dan ruang rapat hanya ada di Web.
+ * Peminjaman hanya ada di Web.
  */
 public final class PermissionKeys {
 

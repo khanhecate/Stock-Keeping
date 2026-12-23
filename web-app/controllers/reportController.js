@@ -75,7 +75,7 @@ async function getAssetHistory(req, res) {
             // Mock sample
             const sampleHistory = [
                 { trans_date: '2026-05-16', barcode_code: 'AST-2026-003', asset_name: 'Kertas HVS A4 80gr PaperOne', trans_type: 'Barang Keluar', quantity: 5, location: 'Ruang Staff Lantai 2', purpose: 'Kebutuhan cetak operasional' },
-                { trans_date: '2026-05-15', barcode_code: 'AST-2026-001', asset_name: 'Laptop Dell Latitude 3420', trans_type: 'Peminjaman (Dipinjam)', quantity: 1, location: 'Ruang Rapat Garuda', purpose: 'Budi Santoso (Marketing) - Presentasi' },
+                { trans_date: '2026-05-15', barcode_code: 'AST-2026-001', asset_name: 'Laptop Dell Latitude 3420', trans_type: 'Peminjaman (Dipinjam)', quantity: 1, location: 'Gudang Material', purpose: 'Budi Santoso (Marketing) - Presentasi' },
                 { trans_date: '2026-05-12', barcode_code: 'AST-2026-003', asset_name: 'Kertas HVS A4 80gr PaperOne', trans_type: 'Barang Masuk', quantity: 40, location: 'Gudang Utama Lantai 1', purpose: 'Stok Awal' },
                 { trans_date: '2026-05-10', barcode_code: 'AST-2026-001', asset_name: 'Laptop Dell Latitude 3420', trans_type: 'Barang Masuk', quantity: 5, location: 'Ruang Server / IT', purpose: 'Stok Awal' }
             ];
@@ -106,7 +106,7 @@ async function addStockReport(sheet, req) {
 }
 
 async function exportExcel(req, res) {
-    const { type } = req.query; // 'asset' (laporan stok per periode), 'loan', 'booking', 'stock' (stok saat ini)
+    const { type } = req.query; // 'asset' (laporan stok per periode), 'loan', 'stock' (stok saat ini)
     try {
         const workbook = new ExcelJS.Workbook();
         workbook.creator = COMPANY.name;
@@ -149,40 +149,6 @@ async function exportExcel(req, res) {
                         loc: r.location_destination,
                         date_loan: r.loan_date,
                         date_return: r.return_date_estimate,
-                        status: r.status
-                    });
-                });
-            }
-        } else if (type === 'booking') {
-            sheet.columns = [
-                { header: 'No', key: 'no', width: 6 },
-                { header: 'Nama Ruangan', key: 'room', width: 24 },
-                { header: 'Waktu Mulai', key: 'start', width: 20 },
-                { header: 'Waktu Selesai', key: 'end', width: 20 },
-                { header: 'PIC', key: 'pic', width: 20 },
-                { header: 'Divisi', key: 'division', width: 18 },
-                { header: 'Peserta', key: 'participants', width: 10 },
-                { header: 'Keperluan', key: 'purpose', width: 30 },
-                { header: 'Status', key: 'status', width: 14 }
-            ];
-
-            if (isDbConnected()) {
-                const pool = getPool();
-                const [rows] = await pool.query(`
-                    SELECT b.*, r.name AS room_name 
-                    FROM meeting_bookings b JOIN meeting_rooms r ON b.room_id = r.room_id 
-                    ORDER BY b.start_time DESC
-                `);
-                rows.forEach((r, idx) => {
-                    sheet.addRow({
-                        no: idx + 1,
-                        room: r.room_name,
-                        start: r.start_time,
-                        end: r.end_time,
-                        pic: r.pic_name,
-                        division: r.division,
-                        participants: r.participants,
-                        purpose: r.purpose,
                         status: r.status
                     });
                 });

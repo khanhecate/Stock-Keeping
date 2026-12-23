@@ -5,7 +5,6 @@ let mockLocations = [
     { location_id: 1, name: 'Gudang Utama Lantai 1', description: 'Pusat penyimpanan barang dan aset', is_deleted: 0 },
     { location_id: 2, name: 'Ruang Server / IT', description: 'Tempat perangkat jaringan dan IT', is_deleted: 0 },
     { location_id: 3, name: 'Ruang Staff Lantai 2', description: 'Area kerja operasional', is_deleted: 0 },
-    { location_id: 4, name: 'Ruang Rapat Utama', description: 'Meeting room lantai 2', is_deleted: 0 },
     { location_id: 5, name: 'Kantor (HO)', description: 'Kantor pusat', is_office: 1, is_deleted: 0 }
 ];
 
